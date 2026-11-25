@@ -55,7 +55,7 @@ updating the importers and their tests.
 
 ## Answers and grading
 
-- Submit with `submitAnswer` (`POST /api/questions/:id/answers`, 30 s timeout).
+- Submit with `submitAnswer` (`POST /api/questions/:id/answers`, with an `AbortSignal.timeout`).
   `useAnswerSubmission` saves a pending marker **before** each POST and the
   answer ID **immediately** on each success — not after the whole page.
 - 400/401/403/404/422 = definite rejection, user may fix and retry.
@@ -68,16 +68,16 @@ updating the importers and their tests.
 
 ## Course chat
 
-- Material courses bind a preset by course code in
-  `shared/network/materialChat.ts`: `scientific-argumentation-dark-room` →
-  `augmentation_teacher_and_peer`, `ccm-heart-and-blood` → `ccm-agent-rag-test`.
-  Other courses use the default. This binding is intentional and temporary.
+- Material courses bind a preset by course code via `materialPreset()` in
+  `shared/network/materialChat.ts` (`ARGUMENTATION_CODE` →
+  `ARGUMENTATION_PRESET`, `CCM_CODE` → `CCM_PRESET`). Other courses use the
+  default. This binding is intentional and temporary.
 - The snapshot is a versioned text envelope
   (`[SCIEDU_MATERIAL_CONTEXT_V1]…`) appended to the message `content`. It is not
   an API field — don't add `learning` / `courseContext` wire fields.
 - Snapshot includes page body, captions, questions and the student's own answer
   states only. Never include answer keys, grades, other students' data, emails
-  or cookies. Over 64,000 UTF-8 bytes → keep the input and stop sending; don't
+  or cookies. Over the size limit in `prepareMaterialMessage.ts` (UTF-8 bytes) → keep the input and stop sending; don't
   truncate or switch presets.
 - Chat IDs are stored per page via `shared/auth/courseChatStorage.ts`. Retry /
   edit reuse the original snapshot; only new messages read fresh content.

@@ -22,8 +22,8 @@ Before saying a change is done, run
 `pnpm typecheck && pnpm lint && pnpm format && pnpm test` — CI runs all four on
 every PR. For UI changes, also check the result in the dev server.
 
-If you touch `tools/` or `public/simulations/`, the "Validate Course Materials"
-workflow runs too; run the matching checks from
+If you touch `tools/course-materials/`, `tools/argumentation/`, `tools/ccm/` or
+`public/simulations/`, the "Validate Course Materials" workflow runs too; run the matching checks from
 `.github/workflows/course-materials.yaml` locally (Python `unittest` and
 `node --test`).
 
@@ -69,6 +69,13 @@ New code goes in the owning feature; move to `shared/` only when a second
 feature needs it. Read the related `docs/*.md` before changing material chat,
 experiment termination or the testing experience.
 
+Numbers and names quoted in these files (timeouts, size limits, presets) are
+for orientation; the code is the source of truth — read the referenced
+constant or function before relying on a value.
+
+Claude Code reads `CLAUDE.md`, which only imports this file (`@AGENTS.md`).
+Put personal, uncommitted instructions in `CLAUDE.local.md` (gitignored).
+
 **Feature details live in nested AGENTS.md files** — read the one for the
 folder you're changing: `src/features/{admin,chat,courses,experience}/AGENTS.md`.
 
@@ -98,7 +105,9 @@ demo data.
 - **Formatting**: Prettier — 4-space indent, double quotes, semicolons, ES5
   trailing commas. Don't hand-format; run Prettier.
 - **Types**: `strict` + `verbatimModuleSyntax` — use `import type` for type-only
-  imports. No `any`; no unused vars (prefix with `__` if intentional).
+  imports. No `any`. Delete unused locals and imports
+  (`noUnusedLocals` fails `tsc` even with a prefix); an intentionally unused
+  parameter or destructured item may be prefixed with `__`.
 - **Logging**: no `console.log` (lint warns); `console.warn` / `console.error` only.
 - **UI**: Mantine (`@mantine/core`) is used for newer screens (admin, experience,
   course homepage); Radix Themes for older ones. Match whatever the surrounding
@@ -122,8 +131,9 @@ demo data.
   invalidate them after mutations.
 - Request functions live in a feature's `services/` (repository modules), not in
   components.
-- The API contract is the TypeSpec spec in the sibling repo `../sciedu-api`
-  (`main.tsp`). Match its shapes and field names; if spec and backend disagree,
+- The API contract is the TypeSpec spec in the
+  [`NYCU-SDC/sciedu-api`](https://github.com/NYCU-SDC/sciedu-api) repo
+  (`main.tsp`; often cloned next to this one as `../sciedu-api`). Match its shapes and field names; if spec and backend disagree,
   flag it instead of guessing. Don't invent new wire fields.
 
 ## Tests

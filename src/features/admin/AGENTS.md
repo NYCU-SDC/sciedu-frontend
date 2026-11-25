@@ -24,9 +24,11 @@ Layout pieces: `AdminLayout`, `AdminSidebar`, `AdminPageHeader`,
   `/api/experiments[...]`, `/status`, `/courses`, `/participants`,
   `/api/courses`, `/api/users`). Add new calls there, never in pages.
 - Query keys start with `["admin", "experiments", ...]` (detail:
-  `["admin", "experiments", id, "detail"]`). After a mutation, invalidate the
-  admin keys **and** `["student", "current-experiment"]`, since students'
-  current experiment may change.
+  `["admin", "experiments", id, "detail"]`). New mutations that can change
+  a student's current experiment (status, schedule, participants, courses)
+  should invalidate the admin keys **and** `["student", "current-experiment"]`.
+  Today only `hooks/useExperimentArchive.ts` does both; the other existing
+  mutations invalidate admin keys only. Don't retrofit them in unrelated PRs.
 - `services/experimentDraft.ts` converts between `ExperimentDetail` and the form
   draft (`experimentToDraft`, `buildExperimentPayload`) and builds the human
   summaries (`feedbackSummary`, `retryLabel`, `releaseLabels`).
@@ -47,7 +49,7 @@ Layout pieces: `AdminLayout`, `AdminSidebar`, `AdminPageHeader`,
   Courses can be added in DRAFT/SCHEDULED/ACTIVE but removed only in
   DRAFT/SCHEDULED. ARCHIVED is read-only.
 - **Archive** (`hooks/useExperimentArchive.ts`): `PUT /status` with
-  `ARCHIVED`, 15 s timeout, always behind a confirm modal
+  `ARCHIVED`, request timeout (see `useExperimentArchive.ts`), always behind a confirm modal
   (`ArchiveExperimentModal`). DRAFT/SCHEDULED → 取消並封存, ACTIVE → 提前結束並封存,
   COMPLETED → 封存實驗. 4xx = rejected: show reason and re-read. Network /
   timeout / 5xx = unknown: GET to verify; if still unknown only offer

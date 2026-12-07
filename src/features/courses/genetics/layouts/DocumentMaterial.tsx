@@ -277,7 +277,7 @@ export default function DocumentMaterial({
                 className={`${styles.overviewContent} ${page.chatEnabled ? "" : styles.withoutChat}`}
             >
                 <section
-                    className={`${styles.courseSection} ${stacked ? `${styles.combinedSection} ${documentStyles.stackedSection}` : ""}`}
+                    className={`${styles.courseSection} ${stacked ? `${styles.combinedSection} ${documentStyles.stackedSection}` : ""} ${page.layout.questions === "column" ? documentStyles.scrollSection : ""}`}
                     data-layout={`${page.layout.reading}-${page.layout.questions}`}
                 >
                     {!isCCM && page.mentalSet && (

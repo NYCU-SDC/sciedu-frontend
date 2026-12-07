@@ -38,6 +38,11 @@
     flex-direction: row;
 }
 
+/* Column questions do not shrink, so the section must scroll to reach them. */
+.scrollSection {
+    overflow-y: auto;
+}
+
 .questionsColumn {
     flex: none;
     flex-direction: column;

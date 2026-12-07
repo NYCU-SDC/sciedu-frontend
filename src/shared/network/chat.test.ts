@@ -1,7 +1,7 @@
 import type { MaterialContext } from "./materialChat";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../utils/api";
-import { createMessage, getChat, CHAT_MOCK_ENABLED } from "./chat";
+import { createChat, createMessage, getChat, CHAT_MOCK_ENABLED } from "./chat";
 vi.mock("../utils/api", () => ({ api: vi.fn() }));
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.unstubAllEnvs());
@@ -115,4 +115,16 @@ it("does not retry a rejected material preset with a default role", async () => 
         )
     ).rejects.toThrow("preset not found");
     expect(api).toHaveBeenCalledTimes(1);
+});
+it.each([
+    ["chatId", { chatId: "new-shape" }, "new-shape"],
+    ["chatID", { chatID: "old-shape" }, "old-shape"],
+])("creates a chat from a %s response", async (_field, response, id) => {
+    vi.mocked(api).mockResolvedValue(response);
+    await expect(createChat()).resolves.toEqual({ chatID: id });
+    expect(api).toHaveBeenCalledWith("/api/chat", { method: "POST" });
+});
+it("rejects a create-chat response without an ID", async () => {
+    vi.mocked(api).mockResolvedValue({});
+    await expect(createChat()).rejects.toThrow("聊天室 ID");
 });

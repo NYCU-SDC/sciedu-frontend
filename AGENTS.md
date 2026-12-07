@@ -81,7 +81,8 @@ folder you're changing: `src/features/{admin,chat,courses,experience}/AGENTS.md`
 
 ## Routes
 
-Defined in `src/routes.tsx`. All pages except `/login` require auth.
+Defined in `src/routes.tsx`. All pages except `/login` and the DEV-only
+`/chat-preview` and admin-demo routes require auth.
 
 | Route                           | Page                                | Feature        | Modes                       |
 | ------------------------------- | ----------------------------------- | -------------- | --------------------------- |

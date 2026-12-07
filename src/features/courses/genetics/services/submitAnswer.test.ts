@@ -75,8 +75,9 @@ describe("submitAnswer", () => {
         await expect(
             submitAnswer("question-1", "TEXT", "孟德爾遺傳")
         ).rejects.toMatchObject({
-            message: "answer conflict",
             status: 409,
+            detail: "answer conflict",
+            message: expect.not.stringContaining("answer conflict"),
         });
     });
 });

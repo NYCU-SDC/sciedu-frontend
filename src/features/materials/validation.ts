@@ -18,9 +18,12 @@ import type {
  * runs these rules first and points the author at a page or node. Rules follow
  * the constraints in sciedu-api `service/materials.tsp` (origin/main 2ccaadb).
  *
+ * Messages follow the Figma rule table in "06 Validation & Save States".
+ *
  * TODO(sciedu-api#30): the leading reading-group becomes optional (at most
  * one, and only first), and chat pages need `llmDescription` on images before
- * publish. Flip READING_GROUP_REQUIRED and add the publish rule once it lands.
+ * publish ("這頁開啟了聊天，圖片需要填寫「這張圖在呈現什麼？」", severity
+ * publish). Flip READING_GROUP_REQUIRED and add that rule once it lands.
  */
 export const READING_GROUP_REQUIRED = true;
 
@@ -58,7 +61,9 @@ export type ValidationCode =
     | "RESOURCE_PENDING"
     | "PUBLISH_NO_PAGES"
     | "PUBLISH_EMPTY_PAGE"
-    | "PUBLISH_PRESET_REQUIRED";
+    | "PUBLISH_PRESET_REQUIRED"
+    | "TEXT_EMPTY"
+    | "QUESTION_STEM_EMPTY";
 
 export type ValidationIssue = {
     /** JSON Pointer into the DocumentInput, e.g. /pages/0/presentation/nodes/1. */
@@ -74,10 +79,33 @@ export type ValidationContext = {
      * rule that chat pages require a preset.
      */
     presetId?: PresetId | null;
-    /** Question resource id to its type. Unknown questions skip the input check. */
-    questionTypes?: Readonly<Record<string, QuestionType>>;
-    /** Resource ids that only exist locally, e.g. uploads still in progress. */
-    pendingResourceIds?: ReadonlySet<string>;
+    /** Question resources by id. Unknown questions skip the stem, type and option checks. */
+    questions?: Readonly<Record<string, ContextQuestion>>;
+    /** TEXT resource content by id. Unknown texts skip the empty check. */
+    texts?: Readonly<Record<string, string>>;
+    /** Image blocks that only exist locally, by resource id. */
+    pendingMedia?: ReadonlyMap<string, PendingMediaState>;
+};
+
+export type ContextQuestion = {
+    type: QuestionType;
+    content: string;
+    /** CHOICE option contents. */
+    options?: string[];
+};
+
+export type PendingMediaState =
+    | "missing"
+    | "uploading"
+    | "failed"
+    | "unsupported";
+
+/** Figma 06 Validation & Save States: 尚未選擇圖片／圖片上傳中／上傳失敗／檔案不符. */
+export const PENDING_MEDIA_MESSAGES: Record<PendingMediaState, string> = {
+    missing: "尚未選擇圖片",
+    uploading: "圖片上傳中",
+    failed: "圖片上傳失敗，請重試或更換",
+    unsupported: "圖片檔案不符",
 };
 
 export const LIMITS = {
@@ -137,15 +165,19 @@ function checkText(
     value: string,
     max: number,
     label: string,
-    { required = false, trim = false } = {}
+    {
+        required = false,
+        trim = false,
+        emptyMessage = `${label}是空的`,
+    }: { required?: boolean; trim?: boolean; emptyMessage?: string } = {}
 ) {
     const text = trim ? value.trim() : value;
     if (required && text.trim() === "") {
-        report(path, "REQUIRED", `請填寫${label}。`);
+        report(path, "REQUIRED", emptyMessage);
         return;
     }
     if (codePointLength(text) > max)
-        report(path, "TOO_LONG", `${label}最多 ${max} 個字。`);
+        report(path, "TOO_LONG", `${label}最多 ${max} 個字`);
 }
 
 function checkChatOverride(
@@ -164,7 +196,7 @@ function checkChatOverride(
         report(
             `${path}/suggestions`,
             "TOO_MANY",
-            `建議問題最多 ${LIMITS.suggestions} 個。`
+            `建議問題最多 ${LIMITS.suggestions} 個`
         );
     const seen = new Set<string>();
     override.suggestions.forEach((suggestion, index) => {
@@ -175,7 +207,7 @@ function checkChatOverride(
             trim: true,
         });
         if (trimmed !== "" && seen.has(trimmed))
-            report(itemPath, "DUPLICATE_VALUE", "建議問題不能重複。");
+            report(itemPath, "DUPLICATE_VALUE", "建議問題不能重複");
         seen.add(trimmed);
     });
 }
@@ -195,7 +227,7 @@ function checkPage(
 
     const claimId = (id: string, path: string) => {
         if (seenIds.has(id))
-            report(path, "DUPLICATE_ID", "ID 重複，請重新建立這個項目。");
+            report(path, "DUPLICATE_ID", "ID 重複，請重新建立這個項目");
         else seenIds.set(id, path);
     };
 
@@ -215,20 +247,22 @@ function checkPage(
         report(
             `${pagePath}/blocks`,
             "TOO_MANY",
-            `每頁最多 ${LIMITS.blocksPerPage} 個內容區塊。`
+            `每頁最多 ${LIMITS.blocksPerPage} 個內容區塊`
         );
     const blocksById = new Map<string, { block: BlockInput; index: number }>();
     page.blocks.forEach((block, index) => {
         const blockPath = `${pagePath}/blocks/${index}`;
         claimId(block.id, `${blockPath}/id`);
         blocksById.set(block.id, { block, index });
-        if (context.pendingResourceIds?.has(block.resourceId))
+        const pending =
+            block.type === "MEDIA"
+                ? context.pendingMedia?.get(block.resourceId)
+                : undefined;
+        if (pending)
             report(
                 blockPath,
                 "RESOURCE_PENDING",
-                block.type === "MEDIA"
-                    ? "圖片尚未上傳完成。"
-                    : "內容尚未儲存到伺服器。",
+                PENDING_MEDIA_MESSAGES[pending],
                 "incomplete"
             );
     });
@@ -252,7 +286,7 @@ function checkPage(
         report(
             `${presentationPath}/contextTextIds`,
             "TOO_MANY",
-            `聊天參考文字最多 ${LIMITS.contextTextIds} 筆。`
+            `聊天參考文字最多 ${LIMITS.contextTextIds} 筆`
         );
     if (
         new Set(presentation.contextTextIds).size !==
@@ -261,7 +295,7 @@ function checkPage(
         report(
             `${presentationPath}/contextTextIds`,
             "DUPLICATE_VALUE",
-            "聊天參考文字不能重複。"
+            "聊天參考文字不能重複"
         );
 
     // Nodes
@@ -277,7 +311,7 @@ function checkPage(
         report(
             nodesPath,
             "TOO_MANY",
-            `每頁最多 ${LIMITS.nodesPerPage} 個元件（含圖文卡內的項目）。`
+            `每頁最多 ${LIMITS.nodesPerPage} 個元件（含圖文卡內的項目）`
         );
 
     const blockUses = new Map<string, number>();
@@ -288,18 +322,14 @@ function checkPage(
         if (node.kind === "simulation") return;
         const entry = blocksById.get(node.blockId);
         if (!entry) {
-            report(
-                path,
-                "NODE_BLOCK_MISSING",
-                "這個元件找不到對應的內容區塊。"
-            );
+            report(path, "NODE_BLOCK_MISSING", "這個元件找不到對應的內容區塊");
             return;
         }
         if (entry.block.type !== NODE_BLOCK_TYPE[node.kind])
             report(
                 path,
                 "NODE_BLOCK_TYPE_MISMATCH",
-                "元件類型和內容區塊類型不一致。"
+                "元件類型和內容區塊類型不一致"
             );
         blockUses.set(node.blockId, (blockUses.get(node.blockId) ?? 0) + 1);
     };
@@ -318,7 +348,7 @@ function checkPage(
             report(
                 nodePath,
                 "TEMPLATE_ORDER",
-                "頁面順序必須是：圖文卡、先前回答、題目。"
+                "頁面順序必須是：圖文卡、先前回答、題目"
             );
         highestRank = Math.max(highestRank, rank);
 
@@ -326,18 +356,18 @@ function checkPage(
             case "reading-group": {
                 readingGroups += 1;
                 if (readingGroups > 1)
-                    report(nodePath, "TOO_MANY", "每頁只能有一張圖文卡。");
+                    report(nodePath, "TOO_MANY", "每頁只能有一張圖文卡");
                 if (node.children.length > LIMITS.readingChildren)
                     report(
                         `${nodePath}/children`,
                         "TOO_MANY",
-                        `圖文卡最多 ${LIMITS.readingChildren} 個項目。`
+                        `圖文卡最多 ${LIMITS.readingChildren} 個項目`
                     );
                 if (!node.children.some((child) => child.kind === "text"))
                     report(
                         nodePath,
                         "READING_GROUP_NO_TEXT",
-                        "圖文卡至少要有一段文字。"
+                        "圖文卡至少要有一段文字"
                     );
                 node.children.forEach((child, childIndex) => {
                     const childPath = `${nodePath}/children/${childIndex}`;
@@ -346,11 +376,21 @@ function checkPage(
                         report(
                             childPath,
                             "TEMPLATE_ORDER",
-                            "圖文卡內只能放文字、圖片或模擬。"
+                            "圖文卡內只能放文字、圖片或模擬"
                         );
                         return;
                     }
                     checkBlockNode(child, childPath);
+                    if (child.kind === "text") {
+                        const resourceId = blocksById.get(child.blockId)?.block
+                            .resourceId;
+                        const content =
+                            resourceId !== undefined
+                                ? context.texts?.[resourceId]
+                                : undefined;
+                        if (content !== undefined && content.trim() === "")
+                            report(childPath, "TEXT_EMPTY", "文字內容是空的");
+                    }
                     if (child.kind === "image") {
                         checkText(
                             report,
@@ -371,7 +411,7 @@ function checkPage(
                         report(
                             childPath,
                             "PREVIEW_HAS_SIMULATION",
-                            "預覽頁不能放模擬。"
+                            "預覽頁不能放模擬"
                         );
                 });
                 break;
@@ -379,13 +419,14 @@ function checkPage(
             case "answer-reference": {
                 answerReferences += 1;
                 if (answerReferences > 1)
-                    report(nodePath, "TOO_MANY", "每頁只能有一個先前回答。");
+                    report(nodePath, "TOO_MANY", "每頁只能有一個先前回答");
                 checkText(
                     report,
                     `${nodePath}/title`,
                     node.title,
                     LIMITS.label,
-                    "先前回答標題"
+                    "先前回答的標題",
+                    { required: true }
                 );
                 const max =
                     node.display === "single" ? 1 : LIMITS.tableReferences;
@@ -393,33 +434,46 @@ function checkPage(
                     report(
                         `${nodePath}/references`,
                         "TOO_FEW",
-                        "請至少選擇一題先前的題目。"
+                        "還沒有選擇題目"
                     );
                 if (node.references.length > max)
                     report(
                         `${nodePath}/references`,
                         "TOO_MANY",
                         node.display === "single"
-                            ? "單一顯示只能引用一題。"
-                            : `表格最多引用 ${LIMITS.tableReferences} 題。`
+                            ? "單段只能引用 1 題"
+                            : `表格最多引用 ${LIMITS.tableReferences} 題`
                     );
                 node.references.forEach((reference, refIndex) => {
                     const refPath = `${nodePath}/references/${refIndex}`;
+                    const row = refIndex + 1;
                     checkText(
                         report,
                         `${refPath}/label`,
                         reference.label,
                         LIMITS.label,
-                        "引用標籤"
+                        `第 ${row} 列的標籤`,
+                        {
+                            required: true,
+                            emptyMessage: `第 ${row} 列缺少標籤`,
+                        }
                     );
                     const targetIndex = doc.pages.findIndex(
                         (candidate) => candidate.id === reference.pageId
                     );
-                    if (targetIndex < 0 || targetIndex >= pageIndex) {
+                    if (targetIndex < 0) {
+                        report(
+                            refPath,
+                            "REFERENCE_NOT_QUESTION",
+                            `第 ${row} 列引用的題目已被刪除`
+                        );
+                        return;
+                    }
+                    if (targetIndex >= pageIndex) {
                         report(
                             refPath,
                             "REFERENCE_PAGE_NOT_PRECEDING",
-                            "只能引用前面頁面的題目。"
+                            `第 ${row} 列引用了第 ${targetIndex + 1} 頁，只能引用這頁之前的頁面`
                         );
                         return;
                     }
@@ -430,7 +484,7 @@ function checkPage(
                         report(
                             refPath,
                             "REFERENCE_NOT_QUESTION",
-                            "引用的題目已不存在。"
+                            `第 ${row} 列引用的題目已被刪除`
                         );
                 });
                 break;
@@ -438,31 +492,34 @@ function checkPage(
             case "question": {
                 checkBlockNode(node, nodePath);
                 questionNodeBlockIds.push(node.blockId);
+                const number = questionNodeBlockIds.length;
                 checkText(
                     report,
                     `${nodePath}/label`,
                     node.label,
                     LIMITS.label,
-                    "題目標籤"
+                    `題目 ${number} 的標籤`
                 );
-                checkQuestionInput(report, nodePath, node, blocksById, context);
+                checkQuestionInput(
+                    report,
+                    nodePath,
+                    node,
+                    number,
+                    blocksById,
+                    context
+                );
                 break;
             }
         }
     });
 
     if (nodes.length === 0) {
-        report(
-            nodesPath,
-            "PUBLISH_EMPTY_PAGE",
-            "這一頁還沒有內容。",
-            "publish"
-        );
+        report(nodesPath, "PUBLISH_EMPTY_PAGE", "這頁還沒有內容", "publish");
     } else if (READING_GROUP_REQUIRED && readingGroups === 0) {
         report(
             nodesPath,
             "TEMPLATE_READING_GROUP_MISSING",
-            "每頁第一個元件必須是圖文卡。"
+            "每頁第一個元件必須是圖文卡"
         );
     }
 
@@ -473,7 +530,7 @@ function checkPage(
         report(
             `${presentationPath}/layout/questions`,
             "TEMPLATE_ROW_TOO_MANY_QUESTIONS",
-            `橫向排列最多 ${LIMITS.rowQuestions} 題，請改成縱向或減少題目。`
+            `橫向排列最多 ${LIMITS.rowQuestions} 題`
         );
 
     // Every resource block has exactly one node on this page.
@@ -483,13 +540,13 @@ function checkPage(
             report(
                 `${pagePath}/blocks/${index}`,
                 "BLOCK_NODE_MISSING",
-                "這個內容區塊沒有顯示在頁面上。"
+                "這個內容區塊沒有顯示在頁面上"
             );
         else if (uses > 1)
             report(
                 `${pagePath}/blocks/${index}`,
                 "BLOCK_NODE_DUPLICATE",
-                "同一個內容區塊被放了不只一次。"
+                "同一個內容區塊被放了不只一次"
             );
     });
 
@@ -507,58 +564,94 @@ function checkPage(
         report(
             `${pagePath}/blocks`,
             "QUESTION_ORDER_MISMATCH",
-            "題目順序和內容區塊順序不一致。"
+            "題目順序和內容區塊順序不一致"
         );
+}
+
+function checkOptions(
+    report: Report,
+    path: string,
+    options: string[],
+    number: number,
+    maxLength?: number
+) {
+    if (options.length < LIMITS.textChoiceOptionsMin)
+        report(
+            path,
+            "TOO_FEW",
+            `題目 ${number} 至少要有 ${LIMITS.textChoiceOptionsMin} 個選項`
+        );
+    if (options.length > LIMITS.textChoiceOptionsMax)
+        report(
+            path,
+            "TOO_MANY",
+            `題目 ${number} 最多 ${LIMITS.textChoiceOptionsMax} 個選項`
+        );
+    const seen = new Set<string>();
+    options.forEach((option, index) => {
+        const optionPath = `${path}/${index}`;
+        const trimmed = option.trim();
+        if (trimmed === "")
+            report(optionPath, "REQUIRED", `題目 ${number} 有空白的選項`);
+        else if (seen.has(trimmed))
+            report(
+                optionPath,
+                "DUPLICATE_VALUE",
+                `題目 ${number} 有重複的選項`
+            );
+        else if (maxLength && codePointLength(option) > maxLength)
+            report(
+                optionPath,
+                "TOO_LONG",
+                `題目 ${number} 的選項最多 ${maxLength} 個字`
+            );
+        seen.add(trimmed);
+    });
 }
 
 function checkQuestionInput(
     report: Report,
     nodePath: string,
     node: QuestionNode,
+    number: number,
     blocksById: Map<string, { block: BlockInput }>,
     context: ValidationContext
 ) {
     const inputPath = `${nodePath}/input`;
     const block = blocksById.get(node.blockId)?.block;
-    const questionType = block
-        ? context.questionTypes?.[block.resourceId]
-        : undefined;
-    if (questionType) {
+    const question = block ? context.questions?.[block.resourceId] : undefined;
+    if (question) {
+        if (question.content.trim() === "")
+            report(
+                nodePath,
+                "QUESTION_STEM_EMPTY",
+                `題目 ${number} 的題幹是空的`
+            );
         const expected = node.input.kind === "choice" ? "CHOICE" : "TEXT";
-        if (questionType !== expected)
+        if (question.type !== expected)
             report(
                 inputPath,
                 "INPUT_TYPE_MISMATCH",
                 node.input.kind === "choice"
-                    ? "選擇題的作答方式必須是選項。"
-                    : "問答題不能使用選擇題作答方式。"
+                    ? `題目 ${number} 是問答題，不能用選項作答`
+                    : `題目 ${number} 是選擇題，只能用選項作答`
+            );
+        else if (question.type === "CHOICE")
+            checkOptions(
+                report,
+                `${nodePath}/options`,
+                question.options ?? [],
+                number
             );
     }
-    if (node.input.kind !== "text-choice") return;
-
-    const { options } = node.input;
-    if (options.length < LIMITS.textChoiceOptionsMin)
-        report(
+    if (node.input.kind === "text-choice")
+        checkOptions(
+            report,
             `${inputPath}/options`,
-            "TOO_FEW",
-            `至少要有 ${LIMITS.textChoiceOptionsMin} 個選項。`
+            node.input.options,
+            number,
+            LIMITS.textChoiceOption
         );
-    if (options.length > LIMITS.textChoiceOptionsMax)
-        report(
-            `${inputPath}/options`,
-            "TOO_MANY",
-            `最多 ${LIMITS.textChoiceOptionsMax} 個選項。`
-        );
-    const seen = new Set<string>();
-    options.forEach((option, index) => {
-        const optionPath = `${inputPath}/options/${index}`;
-        checkText(report, optionPath, option, LIMITS.textChoiceOption, "選項", {
-            required: true,
-        });
-        if (seen.has(option))
-            report(optionPath, "DUPLICATE_VALUE", "選項不能重複。");
-        seen.add(option);
-    });
 }
 
 /**
@@ -614,12 +707,12 @@ export function validateDocument(
             report(
                 `${path}/ratioPercent`,
                 "OUT_OF_RANGE",
-                `聊天區寬度必須介於 ${LIMITS.ratioMin}% 到 ${LIMITS.ratioMax}%。`
+                `聊天區寬度必須介於 ${LIMITS.ratioMin}% 到 ${LIMITS.ratioMax}%`
             );
     }
 
     if (doc.pages.length > LIMITS.pages)
-        report("/pages", "TOO_MANY", `教材最多 ${LIMITS.pages} 頁。`);
+        report("/pages", "TOO_MANY", `教材最多 ${LIMITS.pages} 頁`);
 
     const seenIds = new Map<string, string>();
     doc.pages.forEach((page: PageInput, index) => {
@@ -627,14 +720,14 @@ export function validateDocument(
             report(
                 `/pages/${index}/id`,
                 "DUPLICATE_ID",
-                "頁面 ID 重複，請重新建立這一頁。"
+                "頁面 ID 重複，請重新建立這一頁"
             );
         else seenIds.set(page.id, `/pages/${index}/id`);
         checkPage(report, doc, index, context, seenIds);
     });
 
     if (doc.pages.length === 0)
-        report("/pages", "PUBLISH_NO_PAGES", "發布前至少要有一頁。", "publish");
+        report("/pages", "PUBLISH_NO_PAGES", "發布前至少要有一頁", "publish");
 
     const presetId =
         doc.presetId !== undefined ? doc.presetId : context.presetId;
@@ -645,7 +738,7 @@ export function validateDocument(
         report(
             `/pages/${firstChatPage}/presentation/chatEnabled`,
             "PUBLISH_PRESET_REQUIRED",
-            "有頁面開啟聊天，發布前請先選擇聊天助手設定（preset）。",
+            "有頁面開啟聊天，發布前請先選擇聊天助手設定（preset）",
             "publish"
         );
 
@@ -657,17 +750,24 @@ export function validateDocument(
 /** Build the context for an editor snapshot plus its pending local uploads. */
 export function validationContextFor(
     editor: EditorDocument,
-    pendingResourceIds?: ReadonlySet<string>
+    pendingMedia?: ReadonlyMap<string, PendingMediaState>
 ): ValidationContext {
     return {
         presetId: editor.preset.presetId,
-        questionTypes: Object.fromEntries(
+        questions: Object.fromEntries(
             editor.resources.questions.map((question) => [
                 question.id,
-                question.type,
+                {
+                    type: question.type,
+                    content: question.content,
+                    options: question.options?.map((option) => option.content),
+                },
             ])
         ),
-        pendingResourceIds,
+        texts: Object.fromEntries(
+            editor.resources.texts.map((text) => [text.id, text.content])
+        ),
+        pendingMedia,
     };
 }
 

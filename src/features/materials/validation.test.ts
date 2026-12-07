@@ -109,12 +109,13 @@ function baseDoc(): DocumentInput {
 
 const context: ValidationContext = {
     presetId: "preset-a",
-    questionTypes: {
-        "r-0-q1": "TEXT",
-        "r-0-q2": "CHOICE",
-        "r-100-q1": "TEXT",
-        "r-100-q2": "CHOICE",
+    questions: {
+        "r-0-q1": { type: "TEXT", content: "觀察" },
+        "r-0-q2": { type: "CHOICE", content: "選擇", options: ["是", "否"] },
+        "r-100-q1": { type: "TEXT", content: "觀察" },
+        "r-100-q2": { type: "CHOICE", content: "選擇", options: ["是", "否"] },
     },
+    texts: { "r-0-text": "正文", "r-100-text": "正文" },
 };
 
 function issuesOf(
@@ -155,13 +156,20 @@ describe("validateDocument examples", () => {
     it("builds a context from the editor response", () => {
         const ctx = validationContextFor(
             materialEditorResponse,
-            new Set(["x"])
+            new Map([["x", "uploading"]])
         );
         expect(ctx.presetId).toBeNull();
-        expect(ctx.questionTypes).toEqual({
-            "00000000-0000-4000-8000-000000000102": "TEXT",
+        expect(ctx.questions).toEqual({
+            "00000000-0000-4000-8000-000000000102": {
+                type: "TEXT",
+                content: "請描述觀察結果",
+                options: undefined,
+            },
         });
-        expect(ctx.pendingResourceIds?.has("x")).toBe(true);
+        expect(ctx.texts).toEqual({
+            "00000000-0000-4000-8000-000000000100": "觀察正文",
+        });
+        expect(ctx.pendingMedia?.get("x")).toBe("uploading");
     });
 });
 
@@ -685,17 +693,23 @@ describe("validateDocument rules", () => {
     });
 
     describe("severity", () => {
-        it("marks pending uploads as incomplete", () => {
+        it.each([
+            ["missing", "尚未選擇圖片"],
+            ["uploading", "圖片上傳中"],
+            ["failed", "圖片上傳失敗，請重試或更換"],
+            ["unsupported", "圖片檔案不符"],
+        ] as const)("marks a %s image as incomplete", (state, message) => {
             const issues = issuesOf(() => undefined, "save", {
                 ...context,
-                pendingResourceIds: new Set(["r-0-media"]),
+                pendingMedia: new Map([["r-0-media", state]]),
             });
             expect(issues).toEqual([
-                expect.objectContaining({
+                {
                     code: "RESOURCE_PENDING",
                     severity: "incomplete",
                     path: "/pages/0/blocks/1",
-                }),
+                    message,
+                },
             ]);
         });
 
@@ -769,5 +783,182 @@ describe("locateIssue", () => {
         expect(issues.map((issue) => locateIssue(issue.path))).toEqual([
             { pageIndex: 1, nodeIndex: 1 },
         ]);
+    });
+});
+
+describe("Figma 06 rule table messages", () => {
+    const messageOf = (
+        mutate: (doc: DocumentInput) => void,
+        mode: ValidationMode = "save",
+        ctx: ValidationContext = context
+    ) => issuesOf(mutate, mode, ctx).map((issue) => issue.message);
+
+    const withReference =
+        (
+            references: {
+                pageId: string;
+                questionBlockId: string;
+                label: string;
+            }[],
+            title = "先前回答",
+            display: "single" | "table" = "table"
+        ) =>
+        (doc: DocumentInput) => {
+            nodes(doc, 1).splice(1, 0, {
+                kind: "answer-reference",
+                id: "n-ref",
+                title,
+                display,
+                references,
+            } as never);
+        };
+    const ref = (label = "Q1", pageId = "page-0", block = "b-0-q1") => ({
+        pageId,
+        questionBlockId: block,
+        label,
+    });
+
+    it.each<[string, (doc: DocumentInput) => void, string[]]>([
+        [
+            "page title",
+            (doc) => {
+                doc.pages[0].title = " ";
+            },
+            ["頁面標題是空的"],
+        ],
+        [
+            "row limit",
+            (doc) => {
+                for (const i of [3, 4]) {
+                    doc.pages[0].blocks.push({
+                        id: `b-q${i}`,
+                        resourceId: `r-q${i}`,
+                        type: "QUESTION",
+                        required: false,
+                    });
+                    nodes(doc).push({
+                        kind: "question",
+                        id: `n-q${i}`,
+                        blockId: `b-q${i}`,
+                        label: "",
+                        input: { kind: "text" },
+                    });
+                }
+            },
+            ["橫向排列最多 3 題"],
+        ],
+        [
+            "text-choice options",
+            (doc) => {
+                const question = nodes(doc)[1];
+                if (question.kind === "question")
+                    question.input = {
+                        kind: "text-choice",
+                        options: ["a", " ", "a"],
+                    };
+            },
+            ["題目 1 有空白的選項", "題目 1 有重複的選項"],
+        ],
+        [
+            "too few text-choice options",
+            (doc) => {
+                const question = nodes(doc)[1];
+                if (question.kind === "question")
+                    question.input = { kind: "text-choice", options: ["a"] };
+            },
+            ["題目 1 至少要有 2 個選項"],
+        ],
+        [
+            "answer-reference title and no question",
+            withReference([], " "),
+            ["先前回答的標題是空的", "還沒有選擇題目"],
+        ],
+        [
+            "single answer-reference",
+            withReference(
+                [ref(), ref("Q2", "page-0", "b-0-q2")],
+                "A",
+                "single"
+            ),
+            ["單段只能引用 1 題"],
+        ],
+        ["missing row label", withReference([ref(" ")]), ["第 1 列缺少標籤"]],
+        [
+            "deleted question",
+            withReference([ref(), ref("Q", "page-0", "b-0-gone")]),
+            ["第 2 列引用的題目已被刪除"],
+        ],
+        [
+            "same or later page",
+            withReference([ref("Q", "page-1", "b-100-q1")]),
+            ["第 1 列引用了第 2 頁，只能引用這頁之前的頁面"],
+        ],
+    ])("%s", (_name, mutate, messages) => {
+        expect(messageOf(mutate)).toEqual(messages);
+    });
+
+    it("text content is empty", () => {
+        expect(
+            issuesOf(() => undefined, "save", {
+                ...context,
+                texts: { "r-0-text": "  " },
+            })
+        ).toEqual([
+            expect.objectContaining({
+                code: "TEXT_EMPTY",
+                message: "文字內容是空的",
+                path: "/pages/0/presentation/nodes/0/children/0",
+            }),
+        ]);
+    });
+
+    it("question stem is empty", () => {
+        expect(
+            issuesOf(() => undefined, "save", {
+                ...context,
+                questions: {
+                    ...context.questions,
+                    "r-100-q2": {
+                        type: "CHOICE",
+                        content: "",
+                        options: ["是", "否"],
+                    },
+                },
+            })
+        ).toEqual([
+            expect.objectContaining({
+                code: "QUESTION_STEM_EMPTY",
+                message: "題目 2 的題幹是空的",
+                path: "/pages/1/presentation/nodes/2",
+            }),
+        ]);
+    });
+
+    it("choice question options come from the question resource", () => {
+        expect(
+            messageOf(() => undefined, "save", {
+                ...context,
+                questions: {
+                    ...context.questions,
+                    "r-0-q2": {
+                        type: "CHOICE",
+                        content: "選",
+                        options: ["是"],
+                    },
+                },
+            })
+        ).toEqual(["題目 2 至少要有 2 個選項"]);
+    });
+
+    it("page without content blocks publish", () => {
+        expect(
+            messageOf((doc) => {
+                doc.pages[1] = {
+                    ...page(1),
+                    blocks: [],
+                    presentation: { ...page(1).presentation, nodes: [] },
+                };
+            }, "publish")
+        ).toEqual(["這頁還沒有內容"]);
     });
 });

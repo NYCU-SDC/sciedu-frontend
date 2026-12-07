@@ -85,6 +85,8 @@ export type ValidationContext = {
     texts?: Readonly<Record<string, string>>;
     /** Image blocks that only exist locally, by resource id. */
     pendingMedia?: ReadonlyMap<string, PendingMediaState>;
+    /** TEXT resources not yet saved to the server, including chat-context-only texts. */
+    pendingTexts?: ReadonlySet<string>;
 };
 
 export type ContextQuestion = {
@@ -265,6 +267,16 @@ function checkPage(
                 PENDING_MEDIA_MESSAGES[pending],
                 "incomplete"
             );
+        else if (
+            block.type === "TEXT" &&
+            context.pendingTexts?.has(block.resourceId)
+        )
+            report(
+                blockPath,
+                "RESOURCE_PENDING",
+                "文字尚未儲存到伺服器",
+                "incomplete"
+            );
     });
 
     // Presentation fields
@@ -282,6 +294,16 @@ function checkPage(
             `${presentationPath}/chatOverride`,
             presentation.chatOverride
         );
+    // Context-only texts have no block, so check them separately.
+    presentation.contextTextIds.forEach((id, index) => {
+        if (context.pendingTexts?.has(id))
+            report(
+                `${presentationPath}/contextTextIds/${index}`,
+                "RESOURCE_PENDING",
+                "聊天參考文字尚未儲存到伺服器",
+                "incomplete"
+            );
+    });
     if (presentation.contextTextIds.length > LIMITS.contextTextIds)
         report(
             `${presentationPath}/contextTextIds`,

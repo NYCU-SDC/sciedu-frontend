@@ -713,6 +713,33 @@ describe("validateDocument rules", () => {
             ]);
         });
 
+        it("marks pending texts as incomplete, including chat-context-only texts", () => {
+            const issues = issuesOf(
+                (doc) => {
+                    doc.pages[0].presentation.contextTextIds = [
+                        "local-context-text",
+                    ];
+                },
+                "save",
+                {
+                    ...context,
+                    pendingTexts: new Set(["local-context-text", "r-100-text"]),
+                }
+            );
+            expect(issues).toEqual([
+                expect.objectContaining({
+                    code: "RESOURCE_PENDING",
+                    severity: "incomplete",
+                    path: "/pages/0/presentation/contextTextIds/0",
+                }),
+                expect.objectContaining({
+                    code: "RESOURCE_PENDING",
+                    severity: "incomplete",
+                    path: "/pages/1/blocks/0",
+                }),
+            ]);
+        });
+
         it("allows an empty draft page on save but not on publish", () => {
             const empty = (doc: DocumentInput) => {
                 doc.pages[1] = {

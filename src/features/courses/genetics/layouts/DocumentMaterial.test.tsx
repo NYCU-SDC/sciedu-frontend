@@ -181,6 +181,11 @@ describe("DocumentMaterial layouts", () => {
             expect(list.className).toMatch(
                 questions === "row" ? /questionsRow/ : /questionsColumn/
             );
+            // Column questions never shrink, so the section must scroll.
+            const section = list.closest('[class*="courseSection"]')!;
+            expect(section.className.includes("scrollSection")).toBe(
+                questions === "column"
+            );
             expect(await screen.findByText("題目 1｜觀察")).toBeTruthy();
             expect(screen.getByText("題目 2｜推論")).toBeTruthy();
         }

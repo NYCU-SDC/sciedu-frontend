@@ -77,4 +77,13 @@ CCM_MATERIAL=../ccm-v2 node --test tools/ccm/test_upload.mjs
 | `imageDescriptionForLLM`（TEXT 200）                     | `contextTextIds`                                              |
 | `stage`、`mentalSet`、`notice`、`preview`、`chatEnabled` | 頁面 `presentation` 的同名欄位                                |
 
+產生 version 2 文件（只寫檔案，不上傳）：
+
+```sh
+python3 tools/ccm-v2/to_document.py                      # 新版模擬教材
+python3 tools/ccm-v2/to_document.py --material tools/ccm # 原教材
+```
+
+輸出在各教材的 `build/`（不進 Git）：`document.json` 是 `DocumentInput`，`resources.json` 是要先建立的文字、圖片與題目。文件中的 `resourceId` 是本機代號，上傳時才換成後端的 ID；preset 留空，須在發布前選擇。頁面、區塊與 node 的 ID 由教材 code 推算，重跑結果相同，同一個後端只能存成一份教材。
+
 新模擬的 id 須先加入 `sciedu-api` 與後端的模擬白名單，version 2 教材才能發布。

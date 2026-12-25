@@ -22,8 +22,8 @@ Before saying a change is done, run
 `pnpm typecheck && pnpm lint && pnpm format && pnpm test` — CI runs all four on
 every PR. For UI changes, also check the result in the dev server.
 
-If you touch `tools/course-materials/`, `tools/argumentation/`, `tools/ccm/` or
-`public/simulations/`, the "Validate Course Materials" workflow runs too; run the matching checks from
+If you touch `tools/course-materials/`, `tools/argumentation/`, `tools/ccm/`,
+`tools/ccm-v2/` or `public/simulations/`, the "Validate Course Materials" workflow runs too; run the matching checks from
 `.github/workflows/course-materials.yaml` locally (Python `unittest` and
 `node --test`).
 
@@ -161,8 +161,8 @@ demo data.
   Commits; only the PR title uses this format.)
 - PR body follows `.github/PULL_REQUEST_TEMPLATE.md` and links the Jira ticket.
   One ticket per PR.
-- Don't commit `dist/`, `output/`, `tmp/`, `.env`, `tools/ccm/build/` or
-  `__pycache__/`.
+- Don't commit `dist/`, `output/`, `tmp/`, `.env`, `tools/ccm/build/`,
+  `tools/ccm-v2/build/` or `__pycache__/`.
 
 ## Don'ts
 

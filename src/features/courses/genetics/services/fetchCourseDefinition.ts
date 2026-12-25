@@ -1,5 +1,5 @@
 import {
-    CCM_CODE,
+    isCCMCode,
     materialPreset,
 } from "../../../../shared/network/materialChat";
 import { parsePresentation } from "../../player/presentation";
@@ -58,7 +58,7 @@ export async function fetchCourseDefinition(
             if (configs.length > 1)
                 throw new Error("教材頁面設定重複，請聯絡管理者。");
             const config = configs[0];
-            if (course.code === CCM_CODE && !config)
+            if (isCCMCode(course.code) && !config)
                 throw new Error(
                     "CCM 教材缺少頁面設定，請聯絡管理者；無法以一般教材模式開啟。"
                 );

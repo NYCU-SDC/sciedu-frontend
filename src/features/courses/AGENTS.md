@@ -70,7 +70,7 @@ updating the importers and their tests.
 
 - Material courses bind a preset by course code via `materialPreset()` in
   `shared/network/materialChat.ts` (`ARGUMENTATION_CODE` →
-  `ARGUMENTATION_PRESET`, `CCM_CODE` → `CCM_PRESET`). Other courses use the
+  `ARGUMENTATION_PRESET`, `isCCMCode()` → `CCM_PRESET`). Other courses use the
   default. This binding is intentional and temporary.
 - The snapshot is a versioned text envelope
   (`[SCIEDU_MATERIAL_CONTEXT_V1]…`) appended to the message `content`. It is not

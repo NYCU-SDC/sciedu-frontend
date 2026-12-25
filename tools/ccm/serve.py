@@ -19,7 +19,12 @@ parser.add_argument('--state', type=Path, required=True)
 parser.add_argument('--port', type=int, default=3000)
 parser.add_argument('--vite-port', type=int, default=5175)
 parser.add_argument('--chat-fixture', action='store_true', help='Local synthetic Chat API; requires --fixture')
+parser.add_argument('--material', type=Path, default=ROOT, help='Folder with manifest.json and assets, such as tools/ccm-v2')
 args = parser.parse_args()
+MATERIAL = args.material.resolve()
+if args.fixture:
+    from fixture import load
+    RESOURCES = load(MATERIAL)
 if args.chat_fixture and not args.fixture: parser.error('--chat-fixture requires --fixture')
 STATE = args.state.resolve()
 STATE.parent.mkdir(parents=True, exist_ok=True)
@@ -40,14 +45,13 @@ class Handler(BaseHTTPRequestHandler):
             from chat_fixture import handle
             if handle(self, 'GET', path): return
         if args.fixture:
-            from fixture import RESOURCES
             if path in RESOURCES: self.send(json.dumps(RESOURCES[path], ensure_ascii=False).encode()); return
-            if path == '/api/content/media/preview-image': self.send((ROOT/'assets/heart-preview.png').read_bytes(), 'image/png'); return
+            if path == '/api/content/media/preview-image': self.send((MATERIAL/'assets/heart-preview.png').read_bytes(), 'image/png'); return
         if path == '/state.json': self.send(STATE.read_bytes() if STATE.exists() else b'null'); return
         if path == '/':
             self.send_response(302); self.send_header('Location', '/tools/ccm/preview.html'); self.end_headers(); return
         if path in ['/manifest.json', '/assets/heart-preview.png']:
-            p = ROOT / (path.lstrip('/') or 'index.html')
+            p = MATERIAL / (path.lstrip('/') or 'index.html')
             self.send(p.read_bytes(), mimetypes.guess_type(p)[0] or 'application/octet-stream'); return
         try:
             with urllib.request.urlopen(f'http://127.0.0.1:{args.vite_port}' + self.path, timeout=15) as response:

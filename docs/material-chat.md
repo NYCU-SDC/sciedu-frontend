@@ -1,6 +1,6 @@
 # 科學論證教材 Chat（僅前端）
 
-教材 code `scientific-argumentation-dark-room` 固定使用 `augmentation_teacher_and_peer`。CCM 教材 code `ccm-heart-and-blood` 使用 `ccm-agent-rag-test`。其他教材保留全域 preset／既有預設行為。這是過渡綁定，不提供管理者設定表單或服務端鎖定。
+教材 code `scientific-argumentation-dark-room` 固定使用 `augmentation_teacher_and_peer`。CCM 教材 code `ccm-heart-and-blood` 與新版模擬教材 `ccm-heart-and-blood-v2` 都使用 `ccm-agent-rag-test`。其他教材保留全域 preset／既有預設行為。這是過渡綁定，不提供管理者設定表單或服務端鎖定。
 
 ## 現有 API 契約
 

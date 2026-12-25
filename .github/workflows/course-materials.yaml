@@ -6,6 +6,7 @@ on:
             - "tools/course-materials/**"
             - "tools/argumentation/**"
             - "tools/ccm/**"
+            - "tools/ccm-v2/**"
             - "public/simulations/**"
             - ".github/workflows/course-materials.yaml"
     push:
@@ -15,6 +16,7 @@ on:
             - "tools/course-materials/**"
             - "tools/argumentation/**"
             - "tools/ccm/**"
+            - "tools/ccm-v2/**"
             - "public/simulations/**"
             - ".github/workflows/course-materials.yaml"
 
@@ -51,3 +53,10 @@ jobs:
                   python3 tools/ccm/validate.py
                   python3 tools/ccm/build_upload.py
                   node --test tools/ccm/test_*.mjs
+
+            - name: Validate CCM new-simulation material and upload safety
+              run: |
+                  python3 -m unittest discover -s tools/ccm-v2 -p 'test_*.py' -v
+                  python3 tools/ccm-v2/validate.py
+                  python3 tools/ccm/build_upload.py --material tools/ccm-v2
+                  CCM_MATERIAL=../ccm-v2 node --test tools/ccm/test_upload.mjs

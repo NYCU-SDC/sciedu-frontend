@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { DropdownMenu } from "@radix-ui/themes";
 import { useAuth } from "../../../shared/auth";
-import Logo from "../../../shared/components/Logo";
+import SciLLMLogo from "../../../shared/components/SciLLMLogo";
 import {
     CHAT_HISTORY_QUERY_KEY,
     listChats,
@@ -126,7 +126,7 @@ export default function Sidebar({
             >
                 <div className={styles.top}>
                     <span className={styles.brand}>
-                        <Logo className={styles.brandIcon} />
+                        <SciLLMLogo className={styles.brandIcon} />
                         <span className={styles.brandWord}>SciLLM</span>
                     </span>
                     <button

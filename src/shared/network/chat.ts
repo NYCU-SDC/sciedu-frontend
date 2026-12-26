@@ -52,12 +52,18 @@ export type CreateChatResponse = {
     chatID: string;
 };
 
+/** Backends before sciedu-api#29 return `chatID`; newer ones return `chatId`. */
+type CreateChatWireResponse = { chatId?: string; chatID?: string };
+
 /** POST /api/chat — create a new chat session. */
 export async function createChat(): Promise<CreateChatResponse> {
     if (CHAT_MOCK_ENABLED) return (await mock()).createMockChat();
-    return api<CreateChatResponse>("/api/chat", {
+    const response = await api<CreateChatWireResponse>("/api/chat", {
         method: "POST",
     });
+    const chatID = response.chatId ?? response.chatID;
+    if (!chatID) throw new Error("建立聊天室失敗：伺服器未回傳聊天室 ID。");
+    return { chatID };
 }
 
 export type CreateMessageResponse = {

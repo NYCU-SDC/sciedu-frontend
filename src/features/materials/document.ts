@@ -50,8 +50,12 @@ export function toDocumentInput(
     if (doc.description !== undefined) input.description = doc.description;
 
     const { presetId } = options;
-    if (presetId !== undefined && presetId !== doc.preset.presetId)
-        input.presetId = presetId;
+    // null on a LEGACY_UNCONFIRMED course is a real change: it clears the
+    // selection to UNSELECTED, so only an already UNSELECTED course omits it.
+    const unchanged =
+        presetId === doc.preset.presetId &&
+        !(presetId === null && doc.preset.selection === "LEGACY_UNCONFIRMED");
+    if (presetId !== undefined && !unchanged) input.presetId = presetId;
 
     return input;
 }

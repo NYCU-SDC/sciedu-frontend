@@ -47,6 +47,8 @@ beforeAll(() => {
         })),
     });
     window.HTMLElement.prototype.scrollIntoView = vi.fn();
+    // Missing in jsdom; Mantine's autosize textarea listens to it.
+    Object.defineProperty(document, "fonts", { value: new EventTarget() });
     globalThis.ResizeObserver ??= class {
         observe() {}
         unobserve() {}
@@ -217,13 +219,14 @@ describe("canvas", () => {
         await waitFor(() => expect(questionTitles()).toHaveLength(2));
         expect(questionTitles()[0]).toBe("題目 1");
         expect(button("選取題目 1").getAttribute("aria-pressed")).toBe("true");
-        expect(screen.getByText("題目 1 的題幹是空的")).toBeTruthy();
+        expect(screen.getAllByText("題目 1 的題幹是空的")).toHaveLength(2);
         await insert(1, /^題目/);
         await waitFor(() => expect(questionTitles()).toHaveLength(3));
         await insert(1, /^題目/);
         expect(
             await screen.findByText("這頁已有 4 題，已改為縱向排列")
         ).toBeTruthy();
+        fireEvent.click(button("返回頁面設定"));
         expect(screen.getByLabelText("橫向")).toHaveProperty("disabled", true);
     });
 
@@ -247,6 +250,161 @@ describe("canvas", () => {
         });
         fireEvent.drop(first, { clientY: -1 });
         expect(questionTitles()).toEqual(["題目 1", "題目 2｜你的觀察"]);
+    });
+});
+
+describe("reading card panel", () => {
+    const openCard = () => {
+        open();
+        fireEvent.click(button("選取圖文卡第 1 項：文字"));
+    };
+
+    it("edits Markdown, shows it on the canvas and leaves the shared text alone", () => {
+        openCard();
+        fireEvent.change(screen.getByLabelText("文字內容"), {
+            target: { value: "**新內容**" },
+        });
+        expect(screen.getByText("新內容", { selector: "strong" })).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: /回看先前回答/ }));
+        expect(screen.getByText("共用的說明文字")).toBeTruthy();
+    });
+
+    it("formats from the toolbar and previews in the large editor", async () => {
+        openCard();
+        const input = screen.getByLabelText<HTMLTextAreaElement>("文字內容");
+        input.setSelectionRange(0, 2);
+        fireEvent.click(button("粗體"));
+        expect(input.value).toBe("**共用**的說明文字");
+        expect(input.selectionStart).toBe(2);
+
+        fireEvent.click(button("展開編輯"));
+        const dialog = await screen.findByRole("dialog");
+        fireEvent.change(within(dialog).getByLabelText("編輯"), {
+            target: { value: "## 大標題" },
+        });
+        expect(
+            within(dialog).getByRole("heading", { name: "大標題" })
+        ).toBeTruthy();
+    });
+
+    it("adds, reorders and removes children but keeps the last text", () => {
+        openCard();
+        expect(button("刪除第 1 項")).toHaveProperty("disabled", true);
+        const card = () =>
+            within(screen.getByRole("complementary", { name: "內容設定" }))
+                .getAllByRole("listitem")
+                .map((item) => item.textContent);
+        fireEvent.click(button("模擬"));
+        expect(card()).toHaveLength(3);
+        expect(card()[2]).toContain("心臟模擬");
+        fireEvent.click(button("上移第 3 項"));
+        expect(card()[1]).toContain("心臟模擬");
+        fireEvent.click(button("刪除第 2 項"));
+        expect(card()).toHaveLength(2);
+    });
+
+    it("warns that deleting the card blocks saving", async () => {
+        openCard();
+        fireEvent.click(button("刪除圖文卡"));
+        const dialog = await screen.findByRole("dialog");
+        expect(dialog.textContent).toContain("補回圖文卡才能儲存");
+        fireEvent.click(within(dialog).getByRole("button", { name: "刪除" }));
+        expect(
+            screen.getByText("這頁沒有圖文卡。需要放文字、圖片或模擬時再新增。")
+        ).toBeTruthy();
+        expect(screen.getByText("有 1 個問題，修正後才會儲存")).toBeTruthy();
+    });
+});
+
+describe("question panel", () => {
+    it("edits the stem and marks it when empty", () => {
+        open();
+        fireEvent.click(button("選取題目 1"));
+        fireEvent.change(screen.getByLabelText("題幹"), {
+            target: { value: "" },
+        });
+        // On the canvas and next to the field.
+        expect(screen.getAllByText("題目 1 的題幹是空的")).toHaveLength(2);
+        expect(screen.getByText("（尚未輸入題幹）")).toBeTruthy();
+    });
+
+    it("edits options and reports duplicates", () => {
+        open();
+        fireEvent.click(button("選取題目 1"));
+        fireEvent.click(screen.getByLabelText("文字作答"));
+        expect(screen.queryByLabelText("選項 1")).toBeNull();
+        fireEvent.click(screen.getByLabelText("選項作答"));
+        // Options come back after switching the type and back.
+        expect(screen.getByLabelText<HTMLInputElement>("選項 1").value).toBe(
+            "相同"
+        );
+        fireEvent.change(screen.getByLabelText("選項 2"), {
+            target: { value: "相同" },
+        });
+        expect(screen.getAllByText(/重複/).length).toBeGreaterThan(1);
+        expect(button("刪除選項 1")).toHaveProperty("disabled", true);
+    });
+
+    it("confirms before deleting a question used elsewhere", async () => {
+        open();
+        fireEvent.click(button("選取題目 1"));
+        fireEvent.click(button("刪除題目"));
+        const dialog = await screen.findByRole("dialog");
+        expect(dialog.textContent).toContain("1 處先前回答引用（第 2 頁）");
+    });
+
+    it("only lets a graded choice question be moved or deleted", () => {
+        const document = exampleDocument();
+        const [question] = document.resources.questions;
+        question.type = "CHOICE";
+        question.options = [
+            { id: "a", label: "A", content: "會" },
+            { id: "b", label: "B", content: "不會" },
+        ];
+        const node = document.pages[0].presentation.nodes.at(-1)!;
+        if (node.kind === "question") node.input = { kind: "choice" };
+        open(document);
+        fireEvent.click(button("選取題目 1"));
+        expect(screen.getByText(/有標準答案的選擇題/)).toBeTruthy();
+        expect(screen.getByLabelText("題幹")).toHaveProperty("readOnly", true);
+        expect(screen.queryByLabelText("選項作答")).toBeNull();
+        expect(button("刪除題目")).toHaveProperty("disabled", false);
+    });
+});
+
+describe("answer reference panel", () => {
+    it("offers only earlier questions and labels the picked ones", async () => {
+        open(exampleDocument());
+        fireEvent.click(screen.getByRole("button", { name: /回看先前回答/ }));
+        await insert(0, /^題目/);
+        fireEvent.click(
+            await screen.findByRole("button", { name: "選取先前回答" })
+        );
+        fireEvent.click(button("刪除第 1 列"));
+        expect(screen.getAllByText("還沒有選擇題目")).toHaveLength(2);
+
+        fireEvent.click(button("選擇題目"));
+        const dialog = await screen.findByRole("dialog");
+        const [earlier, own] = within(dialog).getAllByRole("radio");
+        expect(own).toHaveProperty("disabled", true);
+        expect(
+            within(dialog).getByRole("button", { name: "確定" })
+        ).toHaveProperty("disabled", true);
+        fireEvent.click(earlier);
+        fireEvent.click(within(dialog).getByRole("button", { name: "確定" }));
+        fireEvent.click(screen.getByLabelText(/^表格/));
+        expect(
+            screen.getByLabelText<HTMLInputElement>("第 1 列的標籤").value
+        ).toBe("第 1 頁：你觀察到什麼？");
+    });
+
+    it("opens the picker right after inserting a reference", async () => {
+        open();
+        fireEvent.click(button("新增頁面"));
+        await insert(1, /先前回答/);
+        expect(
+            await screen.findByRole("dialog", { name: "選擇要引用的題目" })
+        ).toBeTruthy();
     });
 });
 

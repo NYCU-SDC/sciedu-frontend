@@ -1,13 +1,6 @@
 import { useState, type DragEvent } from "react";
-import { ActionIcon, Button } from "@mantine/core";
-import {
-    ArrowDown,
-    ArrowUp,
-    GripVertical,
-    MessageCircle,
-    Plus,
-    X,
-} from "lucide-react";
+import { Button } from "@mantine/core";
+import { GripVertical, MessageCircle, Plus } from "lucide-react";
 import { useEditor } from "../EditorContext";
 import { addPage, deletePage, movePage } from "../state/commands";
 import { pageSelection } from "../state/editorState";
@@ -17,6 +10,7 @@ import {
     referencesTo,
     savingIssues,
 } from "../state/selectors";
+import ItemActions from "./ItemActions";
 import styles from "./PageList.module.css";
 
 type Drop = { pageId: string; after: boolean };
@@ -163,59 +157,24 @@ export default function PageList() {
                             </button>
                             {!readOnly && (
                                 <span className={styles.actions}>
-                                    <ActionIcon
-                                        size="sm"
-                                        variant="subtle"
-                                        color="gray"
-                                        aria-label={`上移${name}`}
-                                        disabled={index === 0}
-                                        onClick={() =>
+                                    <ItemActions
+                                        name={name}
+                                        index={index}
+                                        count={pages.length}
+                                        onMove={(to) =>
                                             run((current) =>
-                                                movePage(
-                                                    current,
-                                                    page.id,
-                                                    index - 1
-                                                )
+                                                movePage(current, page.id, to)
                                             )
                                         }
-                                    >
-                                        <ArrowUp size={14} />
-                                    </ActionIcon>
-                                    <ActionIcon
-                                        size="sm"
-                                        variant="subtle"
-                                        color="gray"
-                                        aria-label={`下移${name}`}
-                                        disabled={index === pages.length - 1}
-                                        onClick={() =>
-                                            run((current) =>
-                                                movePage(
-                                                    current,
-                                                    page.id,
-                                                    index + 1
-                                                )
-                                            )
+                                        onDelete={() =>
+                                            askDelete(page.id, index)
                                         }
-                                    >
-                                        <ArrowDown size={14} />
-                                    </ActionIcon>
-                                    <ActionIcon
-                                        size="sm"
-                                        variant="subtle"
-                                        color="gray"
-                                        aria-label={`刪除${name}`}
-                                        disabled={pages.length === 1}
-                                        title={
+                                        deleteBlocked={
                                             pages.length === 1
                                                 ? "教材至少要有一頁"
                                                 : undefined
                                         }
-                                        onClick={() =>
-                                            askDelete(page.id, index)
-                                        }
-                                    >
-                                        <X size={14} />
-                                    </ActionIcon>
+                                    />
                                 </span>
                             )}
                         </li>

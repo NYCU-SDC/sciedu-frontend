@@ -14,13 +14,14 @@ import EditorCanvas from "./components/EditorCanvas";
 import EditorHeader from "./components/EditorHeader";
 import PageList from "./components/PageList";
 import PropertiesPanel from "./components/PropertiesPanel";
+import ReferencePicker from "./components/ReferencePicker";
 import {
     EditorContext,
     type ConfirmRequest,
     type EditorContextValue,
 } from "./EditorContext";
 import { createEditorStore } from "./state/editorStore";
-import { editorIssues, findPage } from "./state/selectors";
+import { editorIssues, findNode, findPage } from "./state/selectors";
 import styles from "./MaterialEditor.module.css";
 
 const UNDO_TOAST = "material-editor-undo";
@@ -35,6 +36,8 @@ export default function MaterialEditor({ document: loaded, onBack }: Props) {
     const [store] = useState(() => createEditorStore(loaded));
     const state = useSyncExternalStore(store.subscribe, store.getState);
     const [infoOpen, setInfoOpen] = useState(false);
+    // The answer reference whose question picker is open.
+    const [pickingFor, setPickingFor] = useState<string | null>(null);
     const [confirming, setConfirming] = useState<ConfirmRequest | null>(null);
 
     const { document, texts, questions, media, presetId, undo } = state;
@@ -66,7 +69,9 @@ export default function MaterialEditor({ document: loaded, onBack }: Props) {
         [store, state, issues, run]
     );
 
+    const openPicker = () => setPickingFor(store.getState().selection.nodeId);
     const page = findPage(document, state.selection.pageId);
+    const node = findNode(page, state.selection.nodeId);
 
     return (
         <EditorContext value={context}>
@@ -112,7 +117,7 @@ export default function MaterialEditor({ document: loaded, onBack }: Props) {
                                 page={page}
                                 index={document.pages.indexOf(page)}
                                 onOpenIssues={() => {}}
-                                onReferenceAdded={() => {}}
+                                onReferenceAdded={openPicker}
                             />
                         ) : (
                             <p className={styles.noPages}>
@@ -121,11 +126,20 @@ export default function MaterialEditor({ document: loaded, onBack }: Props) {
                         )}
                     </main>
                     <aside className={styles.properties} aria-label="內容設定">
-                        <PropertiesPanel />
+                        <PropertiesPanel onPickReferences={openPicker} />
                     </aside>
                 </div>
             </div>
             {infoOpen && <CourseInfoModal onClose={() => setInfoOpen(false)} />}
+            {page &&
+                node?.kind === "answer-reference" &&
+                node.id === pickingFor && (
+                    <ReferencePicker
+                        page={page}
+                        node={node}
+                        onClose={() => setPickingFor(null)}
+                    />
+                )}
             <Modal
                 opened={confirming !== null}
                 onClose={() => setConfirming(null)}

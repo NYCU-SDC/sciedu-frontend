@@ -1,0 +1,26 @@
+.note {
+    margin: 0 0 0.75rem;
+    font-size: 0.75rem;
+    color: var(--color-neutral-500);
+}
+
+.page {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0.5rem 0.75rem 0.75rem;
+    border: 0.0625rem solid var(--color-neutral-200);
+    border-radius: 0.625rem;
+}
+
+.page legend {
+    padding: 0 0.25rem;
+    font-size: 0.8125rem;
+    font-weight: 700;
+}
+
+.page:disabled {
+    background: var(--color-neutral-100);
+    color: var(--color-neutral-500);
+}

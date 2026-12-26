@@ -122,6 +122,8 @@
 
 .node {
     position: relative;
+    /* Keep clear of the sticky toolbar and the name tag. */
+    scroll-margin: 5.5rem 0 1.5rem;
     border-radius: 1rem;
     outline: 0.125rem solid transparent;
     outline-offset: 0.25rem;

@@ -12,6 +12,7 @@ import type { EditorDocument } from "../types";
 import CourseInfoModal from "./components/CourseInfoModal";
 import EditorCanvas from "./components/EditorCanvas";
 import EditorHeader from "./components/EditorHeader";
+import IssueDrawer from "./components/IssueDrawer";
 import PageList from "./components/PageList";
 import PropertiesPanel from "./components/PropertiesPanel";
 import ReferencePicker from "./components/ReferencePicker";
@@ -36,6 +37,7 @@ type Props = {
 export default function MaterialEditor({ document: loaded, onBack }: Props) {
     const [store] = useState(() => createEditorStore(loaded));
     const state = useSyncExternalStore(store.subscribe, store.getState);
+    const [issuesOpen, setIssuesOpen] = useState(false);
     const [infoOpen, setInfoOpen] = useState(false);
     // The answer reference whose question picker is open.
     const [pickingFor, setPickingFor] = useState<string | null>(null);
@@ -119,7 +121,7 @@ export default function MaterialEditor({ document: loaded, onBack }: Props) {
                             <EditorCanvas
                                 page={page}
                                 index={document.pages.indexOf(page)}
-                                onOpenIssues={() => {}}
+                                onOpenIssues={() => setIssuesOpen(true)}
                                 onReferenceAdded={openPicker}
                             />
                         ) : (
@@ -133,6 +135,11 @@ export default function MaterialEditor({ document: loaded, onBack }: Props) {
                     </aside>
                 </div>
             </div>
+            <IssueDrawer
+                opened={issuesOpen}
+                onClose={() => setIssuesOpen(false)}
+                onOpenInfo={() => setInfoOpen(true)}
+            />
             {infoOpen && <CourseInfoModal onClose={() => setInfoOpen(false)} />}
             {page &&
                 node?.kind === "answer-reference" &&

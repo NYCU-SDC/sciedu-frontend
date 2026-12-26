@@ -11,7 +11,14 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MantineProvider } from "@mantine/core";
 import type { ReactElement } from "react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import {
+    createMemoryRouter,
+    MemoryRouter,
+    Route,
+    RouterProvider,
+    Routes,
+    useLocation,
+} from "react-router";
 import {
     afterEach,
     beforeAll,
@@ -372,6 +379,30 @@ describe("CourseEditorPage", () => {
         );
     });
 
+    // The editor blocks navigation while unsaved, which needs a data router.
+    const renderLoadedEditor = () =>
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <MantineProvider theme={theme}>
+                    <RouterProvider
+                        router={createMemoryRouter(
+                            [
+                                {
+                                    path: "/admin/courses/:courseId/edit",
+                                    element: <CourseEditorPage />,
+                                },
+                            ],
+                            {
+                                initialEntries: [
+                                    "/admin/courses/course-1/edit",
+                                ],
+                            }
+                        )}
+                    />
+                </MantineProvider>
+            </QueryClientProvider>
+        );
+
     it("uses editable and editBlockedReason, not status", async () => {
         vi.mocked(fetchEditorDocument).mockResolvedValue({
             ...materialEditorResponse,
@@ -379,13 +410,14 @@ describe("CourseEditorPage", () => {
             editable: false,
             editBlockedReason: "FORMALLY_USED",
         });
-        renderEditor();
+        renderLoadedEditor();
         expect((await screen.findByRole("status")).textContent).toContain(
             "已在正式實驗中使用"
         );
         expect(
             screen.getByRole("button", { name: "複製成新草稿" })
         ).toHaveProperty("disabled", true);
+        expect(screen.queryByRole("button", { name: "新增頁面" })).toBeNull();
     });
 
     it("opens an editable course even when it is published", async () => {
@@ -393,10 +425,10 @@ describe("CourseEditorPage", () => {
             ...materialEditorResponse,
             status: "PUBLISHED",
         });
-        renderEditor();
-        expect((await screen.findByRole("status")).textContent).toContain(
-            "教材編輯器開發中"
-        );
+        renderLoadedEditor();
+        expect(
+            await screen.findByRole("button", { name: "新增頁面" })
+        ).toBeTruthy();
         expect(
             screen.queryByRole("button", { name: "複製成新草稿" })
         ).toBeNull();

@@ -1,0 +1,144 @@
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useState,
+    useSyncExternalStore,
+} from "react";
+import { Alert, Button, Group, Modal } from "@mantine/core";
+import { toast } from "sonner";
+import { blockedReasonMessages } from "../../admin/courseLabels";
+import type { EditorDocument } from "../types";
+import CourseInfoModal from "./components/CourseInfoModal";
+import EditorCanvas from "./components/EditorCanvas";
+import EditorHeader from "./components/EditorHeader";
+import PageList from "./components/PageList";
+import PropertiesPanel from "./components/PropertiesPanel";
+import {
+    EditorContext,
+    type ConfirmRequest,
+    type EditorContextValue,
+} from "./EditorContext";
+import { createEditorStore } from "./state/editorStore";
+import { editorIssues } from "./state/selectors";
+import styles from "./MaterialEditor.module.css";
+
+const UNDO_TOAST = "material-editor-undo";
+
+type Props = {
+    /** Read once on mount. Remount with a new key to load another document. */
+    document: EditorDocument;
+    onBack: () => void;
+};
+
+export default function MaterialEditor({ document: loaded, onBack }: Props) {
+    const [store] = useState(() => createEditorStore(loaded));
+    const state = useSyncExternalStore(store.subscribe, store.getState);
+    const [infoOpen, setInfoOpen] = useState(false);
+    const [confirming, setConfirming] = useState<ConfirmRequest | null>(null);
+
+    const { document, texts, questions, media, presetId, undo } = state;
+    const issues = useMemo(
+        () => editorIssues({ document, texts, questions, media, presetId }),
+        [document, texts, questions, media, presetId]
+    );
+
+    const run = useCallback<EditorContextValue["run"]>(
+        (command) => store.apply(command(store.getState())),
+        [store]
+    );
+
+    // The toast lives as long as the undo step, so 「復原」 always works.
+    useEffect(() => {
+        if (!undo) return;
+        toast(undo.message, {
+            id: UNDO_TOAST,
+            duration: 6000,
+            action: { label: "復原", onClick: () => store.undo() },
+        });
+        return () => {
+            toast.dismiss(UNDO_TOAST);
+        };
+    }, [undo, store]);
+
+    const context = useMemo<EditorContextValue>(
+        () => ({ store, state, issues, run, confirm: setConfirming }),
+        [store, state, issues, run]
+    );
+
+    return (
+        <EditorContext value={context}>
+            <div className={styles.editor}>
+                <EditorHeader
+                    onBack={onBack}
+                    onOpenInfo={() => setInfoOpen(true)}
+                />
+                {state.readOnly && (
+                    <Alert
+                        color="yellow"
+                        radius="lg"
+                        title="這份教材目前只能檢視"
+                        role="status"
+                    >
+                        <p className={styles.blocked}>
+                            {state.blockedReason
+                                ? blockedReasonMessages[state.blockedReason]
+                                : "這份教材目前不能編輯。"}
+                        </p>
+                        <Button
+                            size="xs"
+                            variant="default"
+                            disabled
+                            title="複製功能即將開放"
+                        >
+                            複製成新草稿
+                        </Button>
+                    </Alert>
+                )}
+                {loaded.warnings?.map((warning) => (
+                    <Alert key={warning.code} color="yellow" radius="lg">
+                        {warning.message}
+                    </Alert>
+                ))}
+                <div className={styles.body}>
+                    <div className={styles.pages}>
+                        <PageList />
+                    </div>
+                    <main className={styles.canvas}>
+                        <EditorCanvas />
+                    </main>
+                    <aside className={styles.properties} aria-label="內容設定">
+                        <PropertiesPanel />
+                    </aside>
+                </div>
+            </div>
+            {infoOpen && <CourseInfoModal onClose={() => setInfoOpen(false)} />}
+            <Modal
+                opened={confirming !== null}
+                onClose={() => setConfirming(null)}
+                title={confirming?.title}
+                centered
+                radius="lg"
+            >
+                {confirming?.body}
+                <Group justify="flex-end" gap="sm" mt="md">
+                    <Button
+                        variant="default"
+                        onClick={() => setConfirming(null)}
+                    >
+                        取消
+                    </Button>
+                    <Button
+                        color="red"
+                        onClick={() => {
+                            confirming?.onConfirm();
+                            setConfirming(null);
+                        }}
+                    >
+                        {confirming?.confirmLabel}
+                    </Button>
+                </Group>
+            </Modal>
+        </EditorContext>
+    );
+}

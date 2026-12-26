@@ -1,0 +1,69 @@
+.editor {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    height: 100vh;
+    padding: 1rem 1.5rem 1.5rem;
+    background: var(--mantine-color-brandTeal-0);
+    color: var(--color-brand-teal-dark);
+    font-family: "GenYoGothicTW", "Noto Sans TC", system-ui, sans-serif;
+    font-size: 0.875rem;
+}
+
+.blocked {
+    margin: 0 0 0.5rem;
+}
+
+.body {
+    display: grid;
+    flex: 1;
+    grid-template-columns: 17rem minmax(0, 1fr) 22.75rem;
+    gap: 0.75rem;
+    min-height: 0;
+}
+
+.pages,
+.canvas,
+.properties {
+    min-width: 0;
+    overflow-y: auto;
+    border: 0.0625rem solid var(--color-neutral-200);
+    border-radius: 1rem;
+    background: white;
+}
+
+.pages {
+    padding: 0.875rem;
+}
+
+.properties {
+    padding: 1.125rem;
+}
+
+@media (max-width: 80rem) {
+    .editor {
+        padding: 0.75rem;
+    }
+
+    .body {
+        grid-template-columns: 14rem minmax(0, 1fr) 19rem;
+    }
+}
+
+/* Too narrow for three columns: stack them and scroll the page. */
+@media (max-width: 64rem) {
+    .editor {
+        height: auto;
+        min-height: 100vh;
+    }
+
+    .body {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .pages,
+    .canvas,
+    .properties {
+        overflow-y: visible;
+    }
+}

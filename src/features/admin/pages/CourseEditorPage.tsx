@@ -1,5 +1,5 @@
 import { Button, Card, Group, Title } from "@mantine/core";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router";
 
 import { useDocumentTitle } from "../../../shared/hooks";
@@ -24,6 +24,7 @@ function editorErrorMessage(error: unknown): string {
 export default function CourseEditorPage() {
     const { courseId = "" } = useParams<{ courseId: string }>();
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
     const editorQuery = useQuery({
         queryKey: ["admin", "courses", courseId, "editor"],
         queryFn: () => loadEditorDocument(courseId),
@@ -35,6 +36,13 @@ export default function CourseEditorPage() {
     });
     const doc = editorQuery.data;
     useDocumentTitle(doc ? `編輯教材：${doc.title}` : "編輯教材");
+
+    // Not this page's own query: a refetch could replace the open editor.
+    const refreshLists = () =>
+        void queryClient.invalidateQueries({
+            queryKey: ["admin", "courses"],
+            predicate: ({ queryKey }) => !queryKey.includes("editor"),
+        });
 
     const backToList = (
         <Button variant="default" onClick={() => navigate("/admin/courses")}>
@@ -75,6 +83,7 @@ export default function CourseEditorPage() {
                 key={courseId}
                 document={editorQuery.data}
                 onBack={() => navigate("/admin/courses")}
+                onSaved={refreshLists}
             />
         );
     }

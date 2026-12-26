@@ -23,7 +23,10 @@ import {
 import { theme } from "../../../mantineTheme";
 import type { EditorDocument } from "../types";
 import MaterialEditor from "./MaterialEditor";
-import { uploadMaterialImage } from "./services/editorRepository";
+import {
+    saveEditorDocument,
+    uploadMaterialImage,
+} from "./services/editorRepository";
 import { exampleDocument } from "./testDocuments";
 
 vi.mock("./services/editorRepository", () => ({
@@ -501,12 +504,93 @@ describe("issue list", () => {
     });
 });
 
+describe("saving and leaving", () => {
+    const rename = (value: string) =>
+        fireEvent.change(screen.getByLabelText("頁面標題"), {
+            target: { value },
+        });
+
+    it("saves on request and reports it", async () => {
+        const document = exampleDocument();
+        vi.mocked(saveEditorDocument).mockResolvedValue({
+            ...document,
+            revision: 2,
+        });
+        open(document);
+        expect(button("儲存")).toHaveProperty("disabled", true);
+        rename("新標題");
+        fireEvent.click(button("儲存"));
+        expect(await screen.findByText("已儲存至伺服器")).toBeTruthy();
+        const [, request] = vi.mocked(saveEditorDocument).mock.calls[0];
+        expect(request.expectedRevision).toBe(1);
+        expect(request.document.pages[0].title).toBe("新標題");
+    });
+
+    it("opens the issue list instead of sending an invalid document", async () => {
+        open();
+        rename("");
+        fireEvent.click(button("儲存"));
+        expect(
+            await screen.findByRole("dialog", { name: "問題清單" })
+        ).toBeTruthy();
+        expect(saveEditorDocument).not.toHaveBeenCalled();
+    });
+
+    it("keeps the content and explains a failed save", async () => {
+        vi.mocked(saveEditorDocument).mockRejectedValue(new TypeError("net"));
+        open();
+        rename("新標題");
+        fireEvent.click(button("儲存"));
+        expect((await screen.findByRole("alert")).textContent).toContain(
+            "內容還保留在這個畫面"
+        );
+        expect(screen.getByLabelText<HTMLInputElement>("頁面標題").value).toBe(
+            "新標題"
+        );
+        expect(button("儲存")).toHaveProperty("disabled", false);
+    });
+
+    it("leaves freely when nothing changed", async () => {
+        open();
+        fireEvent.click(button("返回教材列表"));
+        expect(await screen.findByText("列表")).toBeTruthy();
+    });
+
+    it("warns before leaving with unsaved changes", async () => {
+        open();
+        const unload = () => {
+            const event = new Event("beforeunload", { cancelable: true });
+            window.dispatchEvent(event);
+            return event.defaultPrevented;
+        };
+        expect(unload()).toBe(false);
+        rename("新標題");
+        expect(unload()).toBe(true);
+        fireEvent.click(button("返回教材列表"));
+        const dialog = await screen.findByRole("dialog", {
+            name: "離開編輯器？",
+        });
+        fireEvent.click(
+            within(dialog).getByRole("button", { name: "留在這裡" })
+        );
+        expect(screen.getByLabelText<HTMLInputElement>("頁面標題").value).toBe(
+            "新標題"
+        );
+        fireEvent.click(button("返回教材列表"));
+        fireEvent.click(
+            await screen.findByRole("button", { name: "不儲存，直接離開" })
+        );
+        expect(await screen.findByText("列表")).toBeTruthy();
+    });
+});
+
 describe("read-only course", () => {
     it("explains why and offers no way to change content", async () => {
         open(readOnlyDocument());
         expect(screen.getByText(/已在正式實驗中使用/)).toBeTruthy();
         expect(button("複製成新草稿")).toHaveProperty("disabled", true);
         expect(screen.queryByRole("button", { name: "新增頁面" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "儲存" })).toBeNull();
         expect(
             screen.queryByRole("button", { name: "刪除第 1 頁" })
         ).toBeNull();

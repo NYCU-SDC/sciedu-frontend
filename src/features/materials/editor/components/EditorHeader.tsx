@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { ActionIcon, Button, Loader } from "@mantine/core";
 import { ArrowLeft, Eye } from "lucide-react";
 import type { CourseStatus } from "../../types";
@@ -15,10 +14,10 @@ const STATUS_LABELS: Record<CourseStatus, string> = {
 type Props = {
     onBack: () => void;
     onOpenInfo: () => void;
-    actions?: ReactNode;
+    onSave: () => void;
 };
 
-export default function EditorHeader({ onBack, onOpenInfo, actions }: Props) {
+export default function EditorHeader({ onBack, onOpenInfo, onSave }: Props) {
     const { state, issues } = useEditor();
     const { document, readOnly } = state;
     const status = saveStatus(state, issues);
@@ -68,7 +67,16 @@ export default function EditorHeader({ onBack, onOpenInfo, actions }: Props) {
                 >
                     預覽
                 </Button>
-                {actions}
+                {!readOnly && (
+                    <Button
+                        variant="default"
+                        disabled={status.tone === "saved"}
+                        loading={state.saving}
+                        onClick={onSave}
+                    >
+                        儲存
+                    </Button>
+                )}
                 <Button disabled title="發布功能即將開放">
                     發布
                 </Button>

@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it } from "vitest";
-import { parsePresentation, CCM_NOTICE, validCCMState } from "./presentation";
+import {
+    parsePresentation,
+    CCM_NOTICE,
+    CCM_VIEWS,
+    defaultCCMStates,
+    validCCMState,
+    validCCMStates,
+} from "./presentation";
 import {
     readPlayerSession,
     writePlayerSession,
@@ -11,11 +18,14 @@ import type { CourseDefinition } from "../genetics/types/types";
 import {
     type MaterialContext,
     CCM_CODE,
+    CCM_NEW_SIMULATIONS_CODE,
     CCM_PRESET,
+    materialPreset,
     decodeMaterialMessage,
     encodeMaterialMessage,
 } from "../../../shared/network/materialChat";
 import manifest from "../../../../tools/ccm/manifest.json";
+import newManifest from "../../../../tools/ccm-v2/manifest.json";
 beforeEach(() => {
     sessionStorage.clear();
     localStorage.clear();
@@ -174,4 +184,46 @@ it("CCM envelope round trips for history and edits, mismatched preset is not tru
             wire.replace(CCM_PRESET, "augmentation_teacher_and_peer")
         )
     ).toBeNull();
+});
+it("new-simulation course keeps the original questions and flow under its own code", () => {
+    expect(manifest.code).toBe(CCM_CODE);
+    expect(newManifest.code).toBe(CCM_NEW_SIMULATIONS_CODE);
+    expect(materialPreset(newManifest.code)).toBe(CCM_PRESET);
+    expect(newManifest.pages.map((p) => p.questions)).toEqual(
+        manifest.pages.map((p) => p.questions)
+    );
+    const settings = newManifest.pages.map((p, i) =>
+        parsePresentation(JSON.stringify(p.presentation), i)
+    );
+    expect(settings.map((p) => p.simulationId)).toEqual([
+        undefined,
+        "ccm-heart-v2",
+        "ccm-heart-v2",
+        "ccm-heart-v2",
+        "ccm-blood-v2",
+        "ccm-blood-v2",
+        "ccm-blood-v2",
+    ]);
+});
+it("new simulations accept only their own named views", () => {
+    for (const id of ["ccm-heart-v2", "ccm-blood-v2"])
+        for (const view of CCM_VIEWS[id]!)
+            expect(validCCMState(id, { view })).toBe(true);
+    expect(validCCMState("ccm-heart-v2", { view: "red-cell" })).toBe(false);
+    expect(validCCMState("ccm-heart-v2", { position: 0, speed: 0.65 })).toBe(
+        false
+    );
+    expect(validCCMState("ccm-heart-v1", { view: "full-cycle" })).toBe(false);
+    expect(validCCMState("ccm-blood-v2", null)).toBe(false);
+    expect(validCCMStates({ "ccm-blood-v2": { view: "liver" } })).toBe(true);
+    expect(validCCMStates({ "ccm-blood-v2": { view: "unknown" } })).toBe(false);
+});
+it("starts only the simulations a course uses", () => {
+    expect(
+        defaultCCMStates(["ccm-heart-v1", undefined, "ccm-marrow-v1"])
+    ).toEqual({
+        "ccm-heart-v1": { position: 0, speed: 0.65 },
+        "ccm-marrow-v1": { position: 0, speed: 1 },
+    });
+    expect(defaultCCMStates(["ccm-heart-v2", "ccm-blood-v2"])).toEqual({});
 });

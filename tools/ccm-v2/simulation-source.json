@@ -1,0 +1,30 @@
+[
+    {
+        "id": "ccm-heart-v2",
+        "source": "q1-m1-heart-pump-simulation_心臟輸送_20261223.html",
+        "sourceSha256": "5a9f3d47066fa62abc56ad29912d9ddfb1e6098ac7a397cf694c459eebe5c87f",
+        "output": "public/simulations/ccm/v2/heart.html",
+        "outputSha256": "d502b16e90ec57add0a5df57258671d70565e56c0fb8321d6fa5cd2551f3605c",
+        "embeddedAssetSha256": [
+            "e654ccf31d99188e6b9edfe7d286a1856cac744a74629589453d345c71ad0961",
+            "48a4ebb2a556fd7be1003990b68f1c02af80b8fe4059c957a32c0dde485a0aaf"
+        ]
+    },
+    {
+        "id": "ccm-blood-v2",
+        "source": "q1-m2-blood-formation-simulation_血液生成_20261223.html",
+        "sourceSha256": "951204f27668ba9a3b69b9df4837029ee56b3e7a3efcd8af7c15546807217f58",
+        "output": "public/simulations/ccm/v2/blood.html",
+        "outputSha256": "6eea4bac11afab216f7fb492e6d95d648aa94c1e95eeaf57a3d236029b4c0633",
+        "embeddedAssetSha256": [
+            "e3af7c2e861b98a1b5c84545eb02eabcd1cacd9f12bf712238901890238d3446",
+            "3c461b2734d52ab8c984f5474cce2876773a6b2d28c089ac07c3e4db9d39de0f",
+            "56e12a2ddf7d2e37b09d08f5127e5591dd8467f0a8f734dad4da6086d6cb9471",
+            "ea7addbebaf64df9c678ee21255e3984a3396ab04790678d2dea30e5015c2393",
+            "dad50b607e86e4177a9ee37cf85b0601d8bbee80963392707a1c3c462a7e2f67",
+            "3db18c0b8f269f20fde3e3e722431e9c48711fa6e8778bad6d3c61c55a0703b3",
+            "c6fde7ea99ec843703f229e7c675b807ff11b4cd895e07cb8dba1d378f276ac0",
+            "8401f6eb2604df5e77212670f16a1f2a8bde27f98aa8b6fbc4f9fe5e4cfe0b02"
+        ]
+    }
+]

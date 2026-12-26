@@ -33,5 +33,6 @@ CLAUDE.local.md
 # Python material extraction caches
 __pycache__/
 
-# Generated one-time CCM console bundle
+# Generated one-time CCM console bundles
 tools/ccm/build/
+tools/ccm-v2/build/

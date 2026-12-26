@@ -22,6 +22,7 @@ import {
 import { courseChatKey } from "../../shared/auth/courseChatStorage";
 import argumentation from "../../../tools/argumentation/manifest.json";
 import ccm from "../../../tools/ccm/manifest.json";
+import ccmNewSimulations from "../../../tools/ccm-v2/manifest.json";
 const mock = vi.hoisted(() => ({
     api: vi.fn(),
     chat: vi.fn(),
@@ -77,7 +78,7 @@ afterEach(() => {
     cleanup();
     client?.clear();
 });
-for (const manifest of [argumentation, ccm])
+for (const manifest of [argumentation, ccm, ccmNewSimulations])
     it(`${manifest.code}: three complete local rounds, new page chats, correct context and zero formal submissions`, async () => {
         const resources: Record<string, unknown> = {};
         const definition: CourseDefinition = {

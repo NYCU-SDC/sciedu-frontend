@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
     SIMULATIONS,
     validCCMState,
+    type CCMSimulationId,
     type CCMSimulationState,
 } from "./presentation";
 import ExpandButton from "../genetics/components/ExpandButton";
@@ -13,7 +14,7 @@ export default function CCMSimulation({
     onChange,
     embedded = false,
 }: {
-    id: "ccm-heart-v1" | "ccm-marrow-v1";
+    id: CCMSimulationId;
     embedded?: boolean;
     state?: CCMSimulationState;
     onChange?: (state: CCMSimulationState) => void;
@@ -46,8 +47,13 @@ export default function CCMSimulation({
                 event.data.type === "state" &&
                 validCCMState(id, event.data.state)
             ) {
-                const { position, speed } = event.data.state;
-                latest.current.onChange?.({ position, speed });
+                const { state } = event.data;
+                // Keep only the known fields of the validated state.
+                latest.current.onChange?.(
+                    "view" in state
+                        ? { view: state.view }
+                        : { position: state.position, speed: state.speed }
+                );
             } else if (event.data.type === "error") {
                 clearTimeout(timer);
                 setStatus("error");

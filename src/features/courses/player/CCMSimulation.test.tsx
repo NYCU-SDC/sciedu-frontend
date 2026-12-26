@@ -72,3 +72,39 @@ it("shows media-specific errors and allows a fresh iframe retry", () => {
     fireEvent.click(screen.getByText("重新載入模擬"));
     expect(screen.getByTitle("心臟如何推送血液")).not.toBe(frame);
 });
+it("new simulations exchange only a known view name", () => {
+    const onChange = vi.fn();
+    render(
+        <CCMSimulation
+            id="ccm-blood-v2"
+            state={{ view: "liver" }}
+            onChange={onChange}
+        />
+    );
+    const frame = screen.getByTitle("血液成分的來源") as HTMLIFrameElement;
+    expect(frame.getAttribute("src")).toBe("/simulations/ccm/v2/blood.html");
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
+    const post = vi.spyOn(frame.contentWindow!, "postMessage");
+    const message = (type: string, state?: unknown) =>
+        fireEvent(
+            window,
+            new MessageEvent("message", {
+                source: frame.contentWindow,
+                data: { channel: "sciedu-ccm-blood-v2", type, state },
+            })
+        );
+    message("ready");
+    expect(post).toHaveBeenCalledWith(
+        {
+            channel: "sciedu-ccm-blood-v2",
+            type: "restore",
+            state: { view: "liver" },
+        },
+        "*"
+    );
+    message("state", { view: "full-cycle" });
+    message("state", { position: 1, speed: 1 });
+    expect(onChange).not.toHaveBeenCalled();
+    message("state", { view: "hemoglobin", secret: "discard" });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ view: "hemoglobin" });
+});

@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { webcrypto } from "node:crypto";
 import { uploadMaterial } from "./uploader.mjs";
-const payload = JSON.parse(
-    readFileSync(new URL("./build/payload.json", import.meta.url))
+// CCM_MATERIAL selects another course folder, such as ../ccm-v2.
+const build = new URL(
+    `${process.env.CCM_MATERIAL ?? "."}/build/`,
+    import.meta.url
 );
+const payload = JSON.parse(readFileSync(new URL("payload.json", build)));
 const clone = (x) => structuredClone(x);
 const account = "a0000000-0000-4000-8000-000000000001";
 function harness() {
@@ -474,10 +477,7 @@ test("delivered self-contained Console bundle runs with only browser APIs", asyn
         body: { append() {} },
     };
     const result = await runInNewContext(
-        readFileSync(
-            new URL("./build/UPLOAD-PASTE-IN-CONSOLE.js", import.meta.url),
-            "utf8"
-        ),
+        readFileSync(new URL("UPLOAD-PASTE-IN-CONSOLE.js", build), "utf8"),
         {
             window: {
                 fetch: h.env.fetch,

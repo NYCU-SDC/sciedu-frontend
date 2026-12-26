@@ -1,6 +1,6 @@
 import { api } from "../../../shared/utils/api";
 import {
-    CCM_CODE,
+    isCCMCode,
     materialPreset,
     encodeMaterialMessage,
     type MaterialContext,
@@ -140,7 +140,7 @@ export async function prepareMaterialMessage(
                     : []
             )
         ),
-        definition.code === CCM_CODE
+        isCCMCode(definition.code)
             ? Promise.all(
                   definition.pages.map(async (p) => {
                       if (
@@ -188,7 +188,7 @@ export async function prepareMaterialMessage(
             },
             questions,
             ...(materialPages ? { materialPages } : {}),
-            ...(definition.code === CCM_CODE
+            ...(isCCMCode(definition.code)
                 ? { simulations: simulations ?? {} }
                 : page.request.presentation.simulationId
                   ? { simulation }

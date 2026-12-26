@@ -61,6 +61,7 @@ it.each([
     ["scientific-argumentation-dark-room", "augmentation_teacher_and_peer"],
     ["ccm-heart-and-blood", "ccm-agent-rag-test"],
     ["ccm-heart-and-blood", "ccm-agent-test-tw"],
+    ["ccm-heart-and-blood-v2", "ccm-agent-rag-test"],
 ] as const)(
     "uses %s preset %s and decodes history for display",
     async (code, preset) => {

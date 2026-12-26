@@ -1,7 +1,7 @@
 import { useState, type DragEvent } from "react";
 import { Button } from "@mantine/core";
 import { GripVertical, MessageCircle, Plus } from "lucide-react";
-import { useEditor } from "../EditorContext";
+import { DRAG_TYPE, useEditor } from "../EditorContext";
 import { addPage, deletePage, movePage } from "../state/commands";
 import { pageSelection } from "../state/editorState";
 import {
@@ -104,7 +104,7 @@ export default function PageList() {
                             onDragStart={(event) => {
                                 setDraggedId(page.id);
                                 event.dataTransfer.effectAllowed = "move";
-                                event.dataTransfer.setData("text/plain", title);
+                                event.dataTransfer.setData(DRAG_TYPE, "");
                             }}
                             onDragOver={(event) => {
                                 if (!draggedId) return;

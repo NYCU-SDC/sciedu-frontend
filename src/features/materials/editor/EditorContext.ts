@@ -3,6 +3,9 @@ import type { Change, EditorState } from "./state/editorState";
 import type { EditorStore } from "./state/editorStore";
 import type { EditorIssue } from "./state/selectors";
 
+/** Not text/plain, or dropping on a text field would type into it. */
+export const DRAG_TYPE = "application/x-sciedu-editor-item";
+
 export type ConfirmRequest = {
     title: string;
     body: ReactNode;

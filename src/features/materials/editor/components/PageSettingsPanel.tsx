@@ -237,6 +237,11 @@ export default function PageSettingsPanel({
                                 onChange={(event) =>
                                     changeSettings({
                                         preview: event.currentTarget.checked,
+                                        // Without a label the student page
+                                        // falls back to a SciArg sentence.
+                                        previewLabel:
+                                            presentation.previewLabel ??
+                                            "靜態示意圖",
                                     })
                                 }
                             />

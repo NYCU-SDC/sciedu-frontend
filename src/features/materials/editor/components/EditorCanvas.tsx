@@ -9,7 +9,7 @@ import { Button, Menu } from "@mantine/core";
 import { Check, Plus, TriangleAlert } from "lucide-react";
 import type { PageInput, PageNode, QuestionNode } from "../../types";
 import { READING_GROUP_REQUIRED } from "../../validation";
-import { useEditor } from "../EditorContext";
+import { DRAG_TYPE, useEditor } from "../EditorContext";
 import {
     addAnswerReference,
     addQuestion,
@@ -187,10 +187,7 @@ function QuestionList({
                     onDragStart={(event) => {
                         setDraggedId(node.id);
                         event.dataTransfer.effectAllowed = "move";
-                        event.dataTransfer.setData(
-                            "text/plain",
-                            `題目 ${index + 1}`
-                        );
+                        event.dataTransfer.setData(DRAG_TYPE, "");
                     }}
                     onDragOver={(event) => {
                         if (!draggedId) return;

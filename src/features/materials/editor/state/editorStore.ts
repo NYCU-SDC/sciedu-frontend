@@ -115,8 +115,18 @@ export function createEditorStore(editor: EditorDocument) {
             });
         },
 
-        failSaving(message: string) {
-            set({ saving: false, saveError: message });
+        /**
+         * `unknown` means the server may have stored the document anyway. Then
+         * nothing counts as saved, not even going back to the previous version.
+         */
+        failSaving(message: string, unknown: boolean) {
+            set({
+                saving: false,
+                saveError: message,
+                savedDocument: unknown
+                    ? { ...state.savedDocument }
+                    : state.savedDocument,
+            });
         },
     };
 }

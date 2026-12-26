@@ -168,6 +168,31 @@ describe("shell and pages", () => {
         );
     });
 
+    it("keeps the undo toast after a second change", async () => {
+        open();
+        fireEvent.click(button("新增頁面"));
+        fireEvent.click(button("下移第 1 頁"));
+        // Let sonner's delayed dismissal of the first toast run.
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        fireEvent.click(
+            within(
+                screen.getByText("已將第 1 頁移到第 2 頁").closest("li")!
+            ).getByRole("button", { name: "復原" })
+        );
+        expect(pageTitles()[1]).toBe("新頁面");
+    });
+
+    it("gives a static page a neutral label", async () => {
+        open();
+        fireEvent.click(button("進階設定"));
+        fireEvent.click(
+            await screen.findByRole("switch", { name: /靜態示意頁/ })
+        );
+        expect(
+            screen.getByLabelText<HTMLInputElement>("示意圖的標示文字").value
+        ).toBe("靜態示意圖");
+    });
+
     it("edits course information", async () => {
         open();
         fireEvent.click(button("教材資訊"));
@@ -533,6 +558,15 @@ describe("saving and leaving", () => {
         expect(
             await screen.findByRole("dialog", { name: "問題清單" })
         ).toBeTruthy();
+        expect(saveEditorDocument).not.toHaveBeenCalled();
+    });
+
+    it("holds a published course to the publish rules", async () => {
+        open(exampleDocument("general", { status: "PUBLISHED" }));
+        fireEvent.click(button("新增頁面"));
+        fireEvent.click(button("儲存"));
+        const drawer = await screen.findByRole("dialog", { name: "問題清單" });
+        expect(within(drawer).getByText("這頁還沒有內容")).toBeTruthy();
         expect(saveEditorDocument).not.toHaveBeenCalled();
     });
 

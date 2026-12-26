@@ -106,7 +106,7 @@ export function createSaver(store: EditorStore) {
             return "saved";
         } catch (error) {
             if (isRejected(error)) lastRequest = null;
-            store.failSaving(saveErrorMessage(error));
+            store.failSaving(saveErrorMessage(error), !isRejected(error));
             return "failed";
         }
     };

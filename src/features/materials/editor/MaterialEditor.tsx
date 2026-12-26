@@ -28,8 +28,6 @@ import { createEditorStore } from "./state/editorStore";
 import { editorIssues, findNode, findPage } from "./state/selectors";
 import styles from "./MaterialEditor.module.css";
 
-const UNDO_TOAST = "material-editor-undo";
-
 type Props = {
     /** Read once on mount. Remount with a new key to load another document. */
     document: EditorDocument;
@@ -51,10 +49,18 @@ export default function MaterialEditor({
     const [pickingFor, setPickingFor] = useState<string | null>(null);
     const [confirming, setConfirming] = useState<ConfirmRequest | null>(null);
 
-    const { document, texts, questions, media, presetId, undo } = state;
+    const { status, document, texts, questions, media, presetId, undo } = state;
     const issues = useMemo(
-        () => editorIssues({ document, texts, questions, media, presetId }),
-        [document, texts, questions, media, presetId]
+        () =>
+            editorIssues({
+                status,
+                document,
+                texts,
+                questions,
+                media,
+                presetId,
+            }),
+        [status, document, texts, questions, media, presetId]
     );
 
     const run = useCallback<EditorContextValue["run"]>(
@@ -62,17 +68,17 @@ export default function MaterialEditor({
         [store]
     );
 
-    // The toast lives as long as the undo step, so 「復原」 always works.
+    // The toast lives as long as the undo step, so 「復原」 always works. Each
+    // step needs its own toast: sonner dismisses late and would hit a reused ID.
     useEffect(() => {
         if (!undo) return;
-        toast(undo.message, {
-            id: UNDO_TOAST,
+        const id = toast(undo.message, {
             duration: 6000,
             position: "bottom-center",
             action: { label: "復原", onClick: () => store.undo() },
         });
         return () => {
-            toast.dismiss(UNDO_TOAST);
+            toast.dismiss(id);
         };
     }, [undo, store]);
 

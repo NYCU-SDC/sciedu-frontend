@@ -39,7 +39,8 @@ export function formatMarkdown(
     if (format === "bold") return toggleBold(range);
 
     const { value, start, end } = range;
-    const from = value.lastIndexOf("\n", start - 1) + 1;
+    // Not lastIndexOf(…, start - 1): a negative position is read as 0.
+    const from = value.slice(0, start).lastIndexOf("\n") + 1;
     const nextBreak = value.indexOf("\n", end);
     const to = nextBreak < 0 ? value.length : nextBreak;
     const lines = value.slice(from, to).split("\n");

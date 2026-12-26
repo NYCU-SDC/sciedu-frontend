@@ -19,6 +19,13 @@
     cursor: not-allowed;
 }
 
+/* Read-only content must stay readable, not just look disabled. */
+.controls:disabled input,
+.controls:disabled textarea {
+    color: var(--color-neutral-600);
+    opacity: 1;
+}
+
 .heading h2 {
     margin: 0;
     font-size: 1.125rem;

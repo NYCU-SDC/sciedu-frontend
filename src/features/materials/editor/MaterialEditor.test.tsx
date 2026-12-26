@@ -23,6 +23,7 @@ import {
 import { theme } from "../../../mantineTheme";
 import type { EditorDocument } from "../types";
 import MaterialEditor from "./MaterialEditor";
+import { uploadMaterialImage } from "./services/editorRepository";
 import { exampleDocument } from "./testDocuments";
 
 vi.mock("./services/editorRepository", () => ({
@@ -313,6 +314,42 @@ describe("reading card panel", () => {
             screen.getByText("這頁沒有圖文卡。需要放文字、圖片或模擬時再新增。")
         ).toBeTruthy();
         expect(screen.getByText("有 1 個問題，修正後才會儲存")).toBeTruthy();
+    });
+});
+
+describe("image editor", () => {
+    beforeEach(() => {
+        URL.createObjectURL = () => "blob:preview";
+        URL.revokeObjectURL = vi.fn();
+    });
+
+    it("uploads a chosen file and keeps its description", async () => {
+        vi.mocked(uploadMaterialImage)
+            .mockRejectedValueOnce(new TypeError("network"))
+            .mockResolvedValueOnce({ id: "server-image" });
+        open();
+        fireEvent.click(button("選取圖文卡第 1 項：文字"));
+        fireEvent.click(button("圖片"));
+        expect(screen.getByText("有 1 項未完成內容，只存在本機")).toBeTruthy();
+        fireEvent.change(screen.getByLabelText("這張圖在呈現什麼？"), {
+            target: { value: "心臟剖面圖" },
+        });
+        fireEvent.change(screen.getByLabelText("選擇圖片檔案"), {
+            target: {
+                files: [new File(["x"], "heart.png", { type: "image/png" })],
+            },
+        });
+        expect((await screen.findByRole("alert")).textContent).toBe(
+            "上傳失敗，請重試"
+        );
+        fireEvent.click(button("重試"));
+        expect(
+            await screen.findByRole("button", { name: "更換圖片" })
+        ).toBeTruthy();
+        expect(screen.getByText("有未儲存的變更")).toBeTruthy();
+        expect(screen.getByAltText("心臟剖面圖").getAttribute("src")).toBe(
+            "blob:preview"
+        );
     });
 });
 

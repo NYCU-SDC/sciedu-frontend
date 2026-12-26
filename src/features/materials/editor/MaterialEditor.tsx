@@ -20,6 +20,7 @@ import {
     type ConfirmRequest,
     type EditorContextValue,
 } from "./EditorContext";
+import { releasePreviews } from "./services/materialImage";
 import { createEditorStore } from "./state/editorStore";
 import { editorIssues, findNode, findPage } from "./state/selectors";
 import styles from "./MaterialEditor.module.css";
@@ -63,6 +64,8 @@ export default function MaterialEditor({ document: loaded, onBack }: Props) {
             toast.dismiss(UNDO_TOAST);
         };
     }, [undo, store]);
+
+    useEffect(() => () => releasePreviews(store), [store]);
 
     const context = useMemo<EditorContextValue>(
         () => ({ store, state, issues, run, confirm: setConfirming }),

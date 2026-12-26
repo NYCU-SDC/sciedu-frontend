@@ -604,6 +604,29 @@ describe("validateDocument rules", () => {
                 })
             ).toEqual(["PREVIEW_HAS_SIMULATION"]);
         });
+
+        it("rejects every simulation after the first, at its own path", () => {
+            const withSimulations = (count: number) =>
+                issuesOf((doc) => {
+                    const group = nodes(doc)[0];
+                    if (group.kind === "reading-group")
+                        for (let i = 0; i < count; i++)
+                            group.children.push({
+                                kind: "simulation",
+                                id: `sim-${i}`,
+                                simulationId: "dark-room-v1",
+                            });
+                });
+            expect(withSimulations(1)).toEqual([]);
+            expect(withSimulations(3)).toEqual(
+                [3, 4].map((child) => ({
+                    code: "TOO_MANY",
+                    severity: "error",
+                    path: `/pages/0/presentation/nodes/0/children/${child}`,
+                    message: "一張圖文卡最多 1 個模擬",
+                }))
+            );
+        });
     });
 
     describe("layout template", () => {
@@ -678,7 +701,7 @@ describe("validateDocument rules", () => {
 
         it("rejects too many nodes on a page, children included", () => {
             expect(
-                codesOf((doc) => {
+                issuesOf((doc) => {
                     const group = nodes(doc)[0];
                     if (group.kind === "reading-group")
                         for (let i = 0; i < 997; i++)
@@ -688,7 +711,12 @@ describe("validateDocument rules", () => {
                                 simulationId: "dark-room-v1",
                             });
                 })
-            ).toEqual(["TOO_MANY"]);
+            ).toContainEqual(
+                expect.objectContaining({
+                    code: "TOO_MANY",
+                    path: "/pages/0/presentation/nodes",
+                })
+            );
         });
     });
 

@@ -119,6 +119,8 @@ export const LIMITS = {
     blocksPerPage: 1000,
     nodesPerPage: 1000,
     readingChildren: 999,
+    /** Product rule for now, not in the API contract. */
+    readingSimulations: 1,
     label: 200,
     alt: 500,
     caption: 2000,
@@ -391,6 +393,7 @@ function checkPage(
                         "READING_GROUP_NO_TEXT",
                         "圖文卡至少要有一段文字"
                     );
+                let simulations = 0;
                 node.children.forEach((child, childIndex) => {
                     const childPath = `${nodePath}/children/${childIndex}`;
                     claimId(child.id, `${childPath}/id`);
@@ -429,12 +432,21 @@ function checkPage(
                             "圖說"
                         );
                     }
-                    if (child.kind === "simulation" && presentation.preview)
-                        report(
-                            childPath,
-                            "PREVIEW_HAS_SIMULATION",
-                            "預覽頁不能放模擬"
-                        );
+                    if (child.kind === "simulation") {
+                        simulations += 1;
+                        if (simulations > LIMITS.readingSimulations)
+                            report(
+                                childPath,
+                                "TOO_MANY",
+                                `一張圖文卡最多 ${LIMITS.readingSimulations} 個模擬`
+                            );
+                        if (presentation.preview)
+                            report(
+                                childPath,
+                                "PREVIEW_HAS_SIMULATION",
+                                "預覽頁不能放模擬"
+                            );
+                    }
                 });
                 break;
             }

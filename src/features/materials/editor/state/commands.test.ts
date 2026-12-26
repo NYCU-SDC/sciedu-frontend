@@ -242,6 +242,17 @@ describe("copy-on-write content", () => {
         run((state) => commands.deleteChild(state, at(group.children[1].id)));
         expect(pages()[0].blocks).toHaveLength(3);
     });
+
+    it("refuses a second simulation in a reading card", () => {
+        const { store, run, pages } = open();
+        const page = pages()[0];
+        const group = readingGroup(page)!;
+        const add = (state: EditorState) =>
+            commands.addChild(state, page.id, group.id, "simulation");
+        run(add);
+        expect(readingGroup(pages()[0])!.children).toHaveLength(3);
+        expect(add(store.getState())).toBeNull();
+    });
 });
 
 describe("answer reference", () => {

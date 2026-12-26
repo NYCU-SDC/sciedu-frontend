@@ -672,9 +672,12 @@ export function addChild(
     nodeId: string,
     kind: ReadingChildNode["kind"]
 ): Change | null {
+    const group = findNode(findPage(state.document, pageId), nodeId);
+    if (group?.kind !== "reading-group") return null;
     if (
-        findNode(findPage(state.document, pageId), nodeId)?.kind !==
-        "reading-group"
+        kind === "simulation" &&
+        group.children.filter((child) => child.kind === "simulation").length >=
+            LIMITS.readingSimulations
     )
         return null;
     const id = newId();

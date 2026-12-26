@@ -342,6 +342,61 @@ describe("reading card panel", () => {
         expect(card()).toHaveLength(2);
     });
 
+    it("shows children in order when stacked, and texts first when split", () => {
+        openCard();
+        const canvas = () =>
+            screen
+                .getAllByRole("button", { name: /^選取圖文卡第/ })
+                .map((item) => item.getAttribute("aria-label"));
+        const hint = () => screen.queryByText(/目前是左右分欄/);
+        fireEvent.click(button("文字"));
+        expect(canvas()).toEqual([
+            "選取圖文卡第 1 項：文字",
+            "選取圖文卡第 2 項：圖片",
+            "選取圖文卡第 3 項：文字",
+        ]);
+        expect(hint()).toBeNull();
+
+        fireEvent.click(button(/返回頁面設定/));
+        fireEvent.click(screen.getByLabelText("左右分欄"));
+        expect(canvas()).toEqual([
+            "選取圖文卡第 1 項：文字",
+            "選取圖文卡第 3 項：文字",
+            "選取圖文卡第 2 項：圖片",
+        ]);
+        fireEvent.click(button("選取圖文卡第 1 項：文字"));
+        expect(hint()).toBeTruthy();
+    });
+
+    it("allows one simulation and offers it again once removed", () => {
+        openCard();
+        const add = () => button("模擬");
+        fireEvent.click(add());
+        expect(add()).toHaveProperty("disabled", true);
+        expect(screen.getByText("一張圖文卡最多 1 個模擬。")).toBeTruthy();
+        fireEvent.click(button("刪除第 3 項"));
+        expect(add()).toHaveProperty("disabled", false);
+    });
+
+    it("marks a second simulation that is already in the course", () => {
+        const document = exampleDocument();
+        const group = document.pages[0].presentation.nodes[0];
+        if (group.kind !== "reading-group") throw new Error("unexpected node");
+        for (const id of ["sim-1", "sim-2"])
+            group.children.push({
+                kind: "simulation",
+                id,
+                simulationId: "ccm-heart-v1",
+            });
+        open(document);
+        expect(screen.getByText("1 個問題")).toBeTruthy();
+        fireEvent.click(button("選取圖文卡第 4 項：模擬"));
+        const panel = screen.getByRole("complementary", { name: "內容設定" });
+        expect(within(panel).getByText("一張圖文卡最多 1 個模擬")).toBeTruthy();
+        fireEvent.click(button("刪除第 4 項"));
+        expect(screen.getByText("沒有問題")).toBeTruthy();
+    });
+
     it("warns that deleting the card blocks saving", async () => {
         openCard();
         fireEvent.click(button("刪除圖文卡"));

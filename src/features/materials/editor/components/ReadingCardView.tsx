@@ -86,8 +86,9 @@ function ChildContent({
 }
 
 /**
- * Same arrangement as the student page: texts first, then images and
- * simulations, side by side or stacked.
+ * Same arrangement as the student page. Stacked follows the order of the
+ * children; split puts texts on the left, images and the simulation on the
+ * right.
  */
 export default function ReadingCardView({
     page,
@@ -100,6 +101,11 @@ export default function ReadingCardView({
     const invalid = new Set(savingIssues(issues).map((issue) => issue.childId));
     const texts = node.children.filter((child) => child.kind === "text");
     const visuals = node.children.filter((child) => child.kind !== "text");
+    const split =
+        page.presentation.layout.reading === "split" &&
+        texts.length > 0 &&
+        visuals.length > 0;
+    const columns = split ? [texts, visuals] : [node.children];
 
     const renderChild = (child: ReadingChildNode) => {
         const position = node.children.indexOf(child) + 1;
@@ -132,18 +138,13 @@ export default function ReadingCardView({
     return (
         <div
             className={styles.readingCard}
-            data-layout={
-                texts.length > 0 && visuals.length > 0
-                    ? page.presentation.layout.reading
-                    : "stacked"
-            }
+            data-layout={split ? "split" : "stacked"}
         >
-            {texts.length > 0 && (
-                <div className={styles.stack}>{texts.map(renderChild)}</div>
-            )}
-            {visuals.length > 0 && (
-                <div className={styles.stack}>{visuals.map(renderChild)}</div>
-            )}
+            {columns.map((column, index) => (
+                <div key={index} className={styles.stack}>
+                    {column.map(renderChild)}
+                </div>
+            ))}
         </div>
     );
 }

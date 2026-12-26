@@ -7,7 +7,7 @@ import type {
     ReadingGroupNode,
     SimulationId,
 } from "../../types";
-import { READING_GROUP_REQUIRED } from "../../validation";
+import { LIMITS, READING_GROUP_REQUIRED } from "../../validation";
 import { useEditor } from "../EditorContext";
 import {
     addChild,
@@ -155,11 +155,12 @@ export default function ReadingCardPanel({
         (issue) => issue.nodeId === node.id && issue.childId === null
     );
     const textCount = children.filter(({ kind }) => kind === "text").length;
-    const simulationCount = children.filter(
-        ({ kind }) => kind === "simulation"
-    ).length;
+    const simulationFull =
+        children.filter(({ kind }) => kind === "simulation").length >=
+        LIMITS.readingSimulations;
     const firstVisual = children.findIndex(({ kind }) => kind !== "text");
-    const textAfterVisual =
+    const splitReorders =
+        page.presentation.layout.reading === "split" &&
         firstVisual >= 0 &&
         children.slice(firstVisual).some(({ kind }) => kind === "text");
 
@@ -192,7 +193,7 @@ export default function ReadingCardPanel({
                     <h3>
                         卡片內容
                         <InfoTip about="卡片內容">
-                            至少要有一段文字；圖片和模擬可以不放。學生看到時，文字在前、圖片和模擬在後；左右或上下的排法在「頁面設定」的版型。
+                            至少要有一段文字；圖片和模擬可以不放。上下排列時照這裡的順序顯示；左右分欄時文字在左、圖片和模擬在右。排法在「頁面設定」的版型。
                         </InfoTip>
                     </h3>
                     <ol className={styles.list}>
@@ -264,6 +265,9 @@ export default function ReadingCardPanel({
                                     key={kind}
                                     size="compact-sm"
                                     variant="default"
+                                    disabled={
+                                        kind === "simulation" && simulationFull
+                                    }
                                     leftSection={
                                         <Plus size={14} aria-hidden="true" />
                                     }
@@ -283,14 +287,14 @@ export default function ReadingCardPanel({
                             )
                         )}
                     </div>
-                    {textAfterVisual && (
+                    {splitReorders && (
                         <p className={styles.hint}>
-                            學生頁面會先顯示所有文字，再顯示圖片和模擬，畫布已照這個順序呈現。
+                            目前是左右分欄：文字集中在左邊，圖片和模擬集中在右邊。要讓圖文交錯，請到「頁面設定」改成上下排列。
                         </p>
                     )}
-                    {simulationCount > 1 && (
+                    {simulationFull && (
                         <p className={styles.hint}>
-                            學生頁面每張圖文卡只會顯示第一個模擬。
+                            {`一張圖文卡最多 ${LIMITS.readingSimulations} 個模擬。`}
                         </p>
                     )}
                 </section>

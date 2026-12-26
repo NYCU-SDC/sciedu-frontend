@@ -178,6 +178,10 @@
     cursor: pointer;
 }
 
+.kind {
+    flex: none;
+}
+
 .itemSelect > span:last-child {
     overflow: hidden;
     text-overflow: ellipsis;

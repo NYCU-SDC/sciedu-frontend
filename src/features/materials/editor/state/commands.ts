@@ -633,28 +633,13 @@ export function updateQuestion(
     state: EditorState,
     pageId: string,
     nodeId: string,
-    patch: { label?: string; input?: QuestionInput; required?: boolean }
+    patch: { label?: string; input?: QuestionInput }
 ): Change | null {
-    const { required, ...nodePatch } = patch;
     const document = replaceNode(state, pageId, nodeId, "question", (node) => ({
         ...node,
-        ...nodePatch,
+        ...patch,
     }));
-    const node = findNode(findPage(state.document, pageId), nodeId);
-    if (!document || node?.kind !== "question") return null;
-    return {
-        document:
-            required === undefined
-                ? document
-                : replacePage(document, pageId, (page) => ({
-                      ...page,
-                      blocks: page.blocks.map((block) =>
-                          block.id === node.blockId && block.type === "QUESTION"
-                              ? { ...block, required }
-                              : block
-                      ),
-                  })),
-    };
+    return document && { document };
 }
 
 // ---------------------------------------------------------------------------

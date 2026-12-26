@@ -415,8 +415,15 @@ export function addAnswerReference(
     };
 }
 
-/** Add a question at the end. A fourth question turns a row into a column. */
-export function addQuestion(state: EditorState, pageId: string): Change | null {
+/**
+ * Add a question at a position among the page's questions, by default the end.
+ * A fourth question turns a row into a column.
+ */
+export function addQuestion(
+    state: EditorState,
+    pageId: string,
+    at?: number
+): Change | null {
     const page = findPage(state.document, pageId);
     if (!page) return null;
     const resourceId = newId();
@@ -439,9 +446,16 @@ export function addQuestion(state: EditorState, pageId: string): Change | null {
         },
         localIds: new Set([...state.localIds, resourceId]),
         document: replacePage(state.document, pageId, (current) => {
+            const questions: PageNode[] = questionNodes(current);
+            questions.splice(at ?? questions.length, 0, node);
             const next = withNodes(
                 current,
-                [...current.presentation.nodes, node],
+                [
+                    ...current.presentation.nodes.filter(
+                        ({ kind }) => kind !== "question"
+                    ),
+                    ...questions,
+                ],
                 [{ id: blockId, resourceId, type: "QUESTION", required: true }]
             );
             return toColumn

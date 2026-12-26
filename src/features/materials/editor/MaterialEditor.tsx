@@ -20,7 +20,7 @@ import {
     type EditorContextValue,
 } from "./EditorContext";
 import { createEditorStore } from "./state/editorStore";
-import { editorIssues } from "./state/selectors";
+import { editorIssues, findPage } from "./state/selectors";
 import styles from "./MaterialEditor.module.css";
 
 const UNDO_TOAST = "material-editor-undo";
@@ -66,6 +66,8 @@ export default function MaterialEditor({ document: loaded, onBack }: Props) {
         [store, state, issues, run]
     );
 
+    const page = findPage(document, state.selection.pageId);
+
     return (
         <EditorContext value={context}>
             <div className={styles.editor}>
@@ -105,7 +107,18 @@ export default function MaterialEditor({ document: loaded, onBack }: Props) {
                         <PageList />
                     </div>
                     <main className={styles.canvas}>
-                        <EditorCanvas />
+                        {page ? (
+                            <EditorCanvas
+                                page={page}
+                                index={document.pages.indexOf(page)}
+                                onOpenIssues={() => {}}
+                                onReferenceAdded={() => {}}
+                            />
+                        ) : (
+                            <p className={styles.noPages}>
+                                這份教材還沒有頁面，用左側的「新增頁面」開始。
+                            </p>
+                        )}
                     </main>
                     <aside className={styles.properties} aria-label="內容設定">
                         <PropertiesPanel />

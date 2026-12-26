@@ -177,6 +177,79 @@ describe("shell and pages", () => {
     });
 });
 
+const questionTitles = () =>
+    screen
+        .getAllByRole("button", { name: /^選取題目/ })
+        .map(
+            (overlay) => overlay.parentElement!.querySelector("h3")?.textContent
+        );
+const insert = async (gap: number, item: RegExp) => {
+    fireEvent.click(screen.getAllByRole("button", { name: "插入" })[gap]);
+    fireEvent.click(await screen.findByRole("menuitem", { name: item }));
+};
+
+describe("canvas", () => {
+    it("shows the page as students see it", () => {
+        open();
+        expect(screen.getByText("共用的說明文字")).toBeTruthy();
+        expect(screen.getByText("你觀察到什麼？")).toBeTruthy();
+        expect(screen.getByRole("img").getAttribute("src")).toContain(
+            "/api/content/media/00000000-0000-4000-8000-000000000101"
+        );
+        expect(button("沒有問題")).toBeTruthy();
+    });
+
+    it("selects by click and keyboard, and the background clears it", () => {
+        open();
+        const card = button("選取圖文卡");
+        fireEvent.click(card);
+        expect(card.getAttribute("aria-pressed")).toBe("true");
+        const text = button("選取圖文卡第 1 項：文字");
+        fireEvent.keyDown(text, { key: "Enter" });
+        expect(text.getAttribute("aria-pressed")).toBe("true");
+        fireEvent.click(screen.getByText(/^題目區/));
+        expect(card.getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it("inserts questions at either end and switches to a column at the fourth", async () => {
+        open(exampleDocument("sciarg"));
+        await insert(0, /^題目/);
+        await waitFor(() => expect(questionTitles()).toHaveLength(2));
+        expect(questionTitles()[0]).toBe("題目 1");
+        expect(button("選取題目 1").getAttribute("aria-pressed")).toBe("true");
+        expect(screen.getByText("題目 1 的題幹是空的")).toBeTruthy();
+        await insert(1, /^題目/);
+        await waitFor(() => expect(questionTitles()).toHaveLength(3));
+        await insert(1, /^題目/);
+        expect(
+            await screen.findByText("這頁已有 4 題，已改為縱向排列")
+        ).toBeTruthy();
+        expect(screen.getByLabelText("橫向")).toHaveProperty("disabled", true);
+    });
+
+    it("explains why an answer reference cannot be added on the first page", async () => {
+        open();
+        fireEvent.click(screen.getAllByRole("button", { name: "插入" })[0]);
+        const item = await screen.findByRole("menuitem", { name: /先前回答/ });
+        expect(item.textContent).toContain("前面的頁面沒有題目可以引用");
+        expect(item).toHaveProperty("disabled", true);
+    });
+
+    it("reorders questions by dragging", async () => {
+        open();
+        await insert(1, /^題目/);
+        await waitFor(() => expect(questionTitles()).toHaveLength(2));
+        const [first, second] = screen
+            .getAllByRole("button", { name: /^選取題目/ })
+            .map((overlay) => overlay.closest("[draggable]")!);
+        fireEvent.dragStart(second, {
+            dataTransfer: { setData: vi.fn(), effectAllowed: "" },
+        });
+        fireEvent.drop(first, { clientY: -1 });
+        expect(questionTitles()).toEqual(["題目 1", "題目 2｜你的觀察"]);
+    });
+});
+
 describe("read-only course", () => {
     it("explains why and offers no way to change content", async () => {
         open(readOnlyDocument());
@@ -186,6 +259,7 @@ describe("read-only course", () => {
         expect(
             screen.queryByRole("button", { name: "刪除第 1 頁" })
         ).toBeNull();
+        expect(screen.queryByRole("button", { name: "插入" })).toBeNull();
         expect(
             screen
                 .getByLabelText("頁面標題")

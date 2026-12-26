@@ -6,6 +6,7 @@ import {
     useSyncExternalStore,
 } from "react";
 import { Alert, Button, Group, Modal } from "@mantine/core";
+import { useBlocker } from "react-router";
 import { toast } from "sonner";
 import { blockedReasonMessages } from "../../admin/courseLabels";
 import type { EditorDocument } from "../types";
@@ -22,6 +23,7 @@ import {
     type EditorContextValue,
 } from "./EditorContext";
 import { releasePreviews } from "./services/materialImage";
+import { createSaver } from "./services/saveMaterial";
 import { createEditorStore } from "./state/editorStore";
 import { editorIssues, findNode, findPage } from "./state/selectors";
 import styles from "./MaterialEditor.module.css";
@@ -32,10 +34,16 @@ type Props = {
     /** Read once on mount. Remount with a new key to load another document. */
     document: EditorDocument;
     onBack: () => void;
+    onSaved?: () => void;
 };
 
-export default function MaterialEditor({ document: loaded, onBack }: Props) {
+export default function MaterialEditor({
+    document: loaded,
+    onBack,
+    onSaved,
+}: Props) {
     const [store] = useState(() => createEditorStore(loaded));
+    const [save] = useState(() => createSaver(store));
     const state = useSyncExternalStore(store.subscribe, store.getState);
     const [issuesOpen, setIssuesOpen] = useState(false);
     const [infoOpen, setInfoOpen] = useState(false);
@@ -60,6 +68,7 @@ export default function MaterialEditor({ document: loaded, onBack }: Props) {
         toast(undo.message, {
             id: UNDO_TOAST,
             duration: 6000,
+            position: "bottom-center",
             action: { label: "復原", onClick: () => store.undo() },
         });
         return () => {
@@ -68,6 +77,24 @@ export default function MaterialEditor({ document: loaded, onBack }: Props) {
     }, [undo, store]);
 
     useEffect(() => () => releasePreviews(store), [store]);
+
+    const dirty = document !== state.savedDocument || state.saving;
+    const blocker = useBlocker(
+        ({ currentLocation, nextLocation }) =>
+            dirty && currentLocation.pathname !== nextLocation.pathname
+    );
+    useEffect(() => {
+        if (!dirty) return;
+        const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+        window.addEventListener("beforeunload", warn);
+        return () => window.removeEventListener("beforeunload", warn);
+    }, [dirty]);
+
+    const saveNow = async () => {
+        const result = await save();
+        if (result === "blocked") setIssuesOpen(true);
+        if (result === "saved") onSaved?.();
+    };
 
     const context = useMemo<EditorContextValue>(
         () => ({ store, state, issues, run, confirm: setConfirming }),
@@ -84,7 +111,18 @@ export default function MaterialEditor({ document: loaded, onBack }: Props) {
                 <EditorHeader
                     onBack={onBack}
                     onOpenInfo={() => setInfoOpen(true)}
+                    onSave={() => void saveNow()}
                 />
+                {state.saveError && (
+                    <Alert
+                        color="red"
+                        radius="lg"
+                        title="儲存失敗"
+                        role="alert"
+                    >
+                        {state.saveError}
+                    </Alert>
+                )}
                 {state.readOnly && (
                     <Alert
                         color="yellow"
@@ -150,6 +188,23 @@ export default function MaterialEditor({ document: loaded, onBack }: Props) {
                         onClose={() => setPickingFor(null)}
                     />
                 )}
+            <Modal
+                opened={blocker.state === "blocked"}
+                onClose={() => blocker.reset?.()}
+                title="離開編輯器？"
+                centered
+                radius="lg"
+            >
+                <p>有變更還沒有儲存到伺服器，離開後會遺失這些變更。</p>
+                <Group justify="flex-end" gap="sm" mt="md">
+                    <Button variant="default" onClick={() => blocker.reset?.()}>
+                        留在這裡
+                    </Button>
+                    <Button color="red" onClick={() => blocker.proceed?.()}>
+                        不儲存，直接離開
+                    </Button>
+                </Group>
+            </Modal>
             <Modal
                 opened={confirming !== null}
                 onClose={() => setConfirming(null)}

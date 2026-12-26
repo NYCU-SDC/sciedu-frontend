@@ -37,4 +37,10 @@ describe("formatMarkdown", () => {
             formatMarkdown(at("- 甲\n- 乙\n丙", 0, 7), "numbers").value
         ).toBe("1. 甲\n2. 乙\n丙");
     });
+
+    it("formats an empty first line in place", () => {
+        expect(
+            formatMarkdown({ value: "\nabc", start: 0, end: 0 }, "heading")
+        ).toEqual({ value: "## \nabc", start: 3, end: 3 });
+    });
 });

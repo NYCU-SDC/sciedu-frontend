@@ -125,6 +125,15 @@ describe("createSaver", () => {
         expect(new Set(saveKeys).size).toBe(1);
     });
 
+    it("does not call an earlier version saved after an unknown outcome", async () => {
+        const store = createEditorStore(exampleDocument());
+        store.apply(addPage(store.getState()));
+        vi.mocked(saveEditorDocument).mockRejectedValue(new TypeError("net"));
+        await createSaver(store)();
+        store.undo();
+        expect(status(store)).toBe("有未儲存的變更");
+    });
+
     it("keeps local content on a revision conflict", async () => {
         const store = createEditorStore(exampleDocument());
         addFilledPage(store);

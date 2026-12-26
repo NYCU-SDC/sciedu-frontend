@@ -160,11 +160,15 @@ function withLocation(
     };
 }
 
-/** All issues including publish-only ones, each tied to a page, node and child. */
+/**
+ * All issues including publish-only ones, each tied to a page, node and child.
+ * The server holds every save of a published course to the publish rules, so
+ * there they are ordinary errors.
+ */
 export function editorIssues(
     state: Pick<
         EditorState,
-        "document" | "texts" | "questions" | "media" | "presetId"
+        "status" | "document" | "texts" | "questions" | "media" | "presetId"
     >
 ): EditorIssue[] {
     const pendingMedia = new Map<string, PendingMediaState>();
@@ -187,7 +191,14 @@ export function editorIssues(
             ])
         ),
         pendingMedia,
-    }).map((issue) => withLocation(state.document, issue));
+    }).map((issue) =>
+        withLocation(
+            state.document,
+            state.status === "PUBLISHED" && issue.severity === "publish"
+                ? { ...issue, severity: "error" }
+                : issue
+        )
+    );
 }
 
 /** Issues that stop a save. Publish-only issues do not count. */

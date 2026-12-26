@@ -67,3 +67,10 @@
         overflow-y: visible;
     }
 }
+
+.noPages {
+    margin: 0;
+    padding: 3rem 1.5rem;
+    text-align: center;
+    color: var(--color-neutral-500);
+}

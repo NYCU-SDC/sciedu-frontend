@@ -1,0 +1,426 @@
+.canvas {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+}
+
+.toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.625rem 1rem;
+    border-bottom: 0.0625rem solid var(--color-neutral-200);
+    background: white;
+}
+
+.toolbar h2 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    font-size: 0.9375rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.toolbar > span {
+    font-size: 0.75rem;
+    color: var(--color-neutral-500);
+}
+
+.toolbar .issuesButton {
+    border-color: var(--color-red-200);
+    color: var(--color-red-700);
+}
+
+.surface {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 1.25rem;
+    width: 100%;
+    max-width: 55rem;
+    margin: 0 auto;
+    padding: 1.5rem 1.75rem;
+}
+
+.zone {
+    padding: 0.75rem 1rem 1.125rem;
+    border: 0.0625rem solid var(--color-neutral-200);
+    border-radius: 1rem;
+    background: var(--color-neutral-100);
+}
+
+.zone[data-zone="reading"] {
+    border-color: var(--mantine-color-brandTeal-1);
+    background: var(--mantine-color-brandTeal-0);
+}
+
+.zone h3 {
+    margin: 0 0 0.5rem;
+    font-size: 0.8125rem;
+    color: var(--color-neutral-600);
+}
+
+.zone h3 small {
+    margin-left: 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--color-neutral-500);
+}
+
+.empty {
+    margin: 0;
+    padding: 0.75rem;
+    border: 0.0625rem dashed var(--color-neutral-300);
+    border-radius: 0.625rem;
+    background: white;
+    font-size: 0.75rem;
+    text-align: center;
+    color: var(--color-neutral-500);
+}
+
+/* Insert point: faint until hovered or focused, always visible on touch. */
+.gap {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 2.125rem;
+    opacity: 0;
+    transition: opacity 0.1s;
+}
+
+.gap::before,
+.gap::after {
+    flex: 1;
+    border-top: 0.0625rem dashed var(--mantine-primary-color-filled);
+    content: "";
+}
+
+.gap:hover,
+.gap:focus-within,
+.gap[data-always],
+.gap:has([aria-expanded="true"]) {
+    opacity: 1;
+}
+
+@media (hover: none) {
+    .gap {
+        opacity: 1;
+    }
+}
+
+.menuHint {
+    display: block;
+    font-size: 0.6875rem;
+    color: var(--color-neutral-500);
+}
+
+.node {
+    position: relative;
+    border-radius: 1rem;
+    outline: 0.125rem solid transparent;
+    outline-offset: 0.25rem;
+}
+
+.node:hover {
+    outline-color: var(--mantine-color-brandTeal-2);
+}
+
+.node[data-error] {
+    outline: 0.125rem dashed var(--color-red-700);
+}
+
+.node[data-selected] {
+    /* Room for the name tag above the outline. */
+    margin-top: 1.75rem;
+    outline: 0.125rem solid var(--mantine-primary-color-filled);
+}
+
+.node[data-selected][data-error] {
+    outline-color: var(--color-red-700);
+}
+
+.tag {
+    position: absolute;
+    bottom: calc(100% + 0.375rem);
+    left: -0.375rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: 0.375rem 0.375rem 0 0;
+    background: var(--mantine-primary-color-filled);
+    font-size: 0.6875rem;
+    color: white;
+}
+
+.node[data-error] > .tag {
+    background: var(--color-red-700);
+}
+
+.nodeError {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0.375rem 0.25rem 0.125rem;
+    font-size: 0.75rem;
+    color: var(--color-red-700);
+}
+
+.nodeError svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex: none;
+}
+
+.overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    cursor: pointer;
+}
+
+.overlay:focus-visible {
+    outline: 0.1875rem solid var(--color-brand-teal);
+    outline-offset: 0.0625rem;
+}
+
+/* Reading card: same frame and arrangement as the student page. */
+.readingCard {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+    align-items: start;
+    padding: 0.875rem;
+    border: 0.125rem solid var(--color-genetics-brand-teal);
+    border-radius: 1rem;
+    background: white;
+}
+
+.readingCard[data-layout="split"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-width: 0;
+}
+
+.child {
+    position: relative;
+    /* Above the card's own overlay, so its parts can be picked. */
+    z-index: 2;
+    padding: 0.375rem;
+    border-radius: 0.5rem;
+    outline: 0.0625rem solid transparent;
+}
+
+.child:hover {
+    outline-color: var(--mantine-color-brandTeal-3);
+}
+
+.child[data-error] {
+    outline: 0.125rem dashed var(--color-red-700);
+}
+
+.child[data-selected] {
+    outline: 0.125rem solid var(--mantine-primary-color-filled);
+}
+
+.child[data-selected][data-error] {
+    outline-color: var(--color-red-700);
+}
+
+.markdown {
+    overflow-wrap: anywhere;
+    color: var(--color-neutral-700);
+}
+
+.markdown p {
+    margin: 0 0 0.5rem;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    white-space: pre-wrap;
+}
+
+.markdown h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.25rem;
+    line-height: 1.5;
+}
+
+.markdown h3 {
+    margin: 0 0 0.5rem;
+    font-size: 1.0625rem;
+}
+
+.markdown ul,
+.markdown ol {
+    margin: 0 0 0.5rem;
+    padding-left: 1.5rem;
+    line-height: 1.7;
+}
+
+.markdown > :last-child {
+    margin-bottom: 0;
+}
+
+.placeholder {
+    margin: 0;
+    color: var(--color-neutral-400);
+}
+
+.figure {
+    margin: 0;
+}
+
+.figure figcaption {
+    padding: 0.25rem 0.5rem;
+    font-size: 0.8rem;
+    text-align: center;
+    color: var(--color-neutral-700);
+}
+
+.media {
+    display: grid;
+    gap: 0.25rem;
+    place-items: center;
+    place-content: center;
+    min-height: 9rem;
+    padding: 0.5rem;
+    overflow: hidden;
+    border-radius: 0.5rem;
+    background: var(--mantine-color-brandTeal-0);
+    font-size: 0.75rem;
+    text-align: center;
+    color: var(--mantine-primary-color-filled);
+}
+
+.media img {
+    display: block;
+    max-width: 100%;
+    max-height: 18rem;
+    object-fit: contain;
+}
+
+.media[data-uploading] img {
+    opacity: 0.4;
+}
+
+.media small {
+    color: var(--color-neutral-500);
+}
+
+.media[data-error] {
+    background: var(--color-red-50);
+    color: var(--color-red-700);
+}
+
+.questions {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.questions[data-direction="row"] {
+    flex-direction: row;
+    align-items: flex-start;
+}
+
+.question {
+    min-width: 0;
+}
+
+.questions[data-direction="row"] > .question {
+    flex: 1;
+}
+
+.question[draggable="true"] .overlay {
+    cursor: grab;
+}
+
+.question[data-dragging] {
+    opacity: 0.4;
+}
+
+.question[data-drop="before"] {
+    box-shadow: 0 -0.5rem 0 -0.25rem var(--mantine-primary-color-filled);
+}
+
+.question[data-drop="after"] {
+    box-shadow: 0 0.5rem 0 -0.25rem var(--mantine-primary-color-filled);
+}
+
+.questions[data-direction="row"] > .question[data-drop="before"] {
+    box-shadow: -0.5rem 0 0 -0.25rem var(--mantine-primary-color-filled);
+}
+
+.questions[data-direction="row"] > .question[data-drop="after"] {
+    box-shadow: 0.5rem 0 0 -0.25rem var(--mantine-primary-color-filled);
+}
+
+.quizCard {
+    display: flex;
+}
+
+.reference {
+    padding: 0.75rem 1rem;
+    border: 0.0625rem solid var(--color-genetics-brand-teal);
+    border-radius: 0.625rem;
+    background: white;
+}
+
+.reference h4 {
+    margin: 0 0 0.5rem;
+    font-size: 0.9375rem;
+}
+
+.reference p {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: var(--color-neutral-500);
+}
+
+.reference table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+}
+
+.reference th,
+.reference td {
+    padding: 0.375rem 0.5rem;
+    border: 0.0625rem solid var(--color-neutral-200);
+    text-align: left;
+    font-weight: 400;
+}
+
+.reference thead th {
+    background: var(--color-neutral-100);
+    font-weight: 500;
+}
+
+.reference td {
+    color: var(--color-neutral-500);
+}
+
+@media (max-width: 48rem) {
+    .surface {
+        padding: 1rem;
+    }
+
+    .readingCard[data-layout="split"] {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .questions[data-direction="row"] {
+        flex-direction: column;
+        align-items: stretch;
+    }
+}

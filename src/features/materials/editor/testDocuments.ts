@@ -66,5 +66,8 @@ export function exampleDocument(
     name: keyof typeof materialEditorExamples = "general",
     overrides: Partial<EditorDocument> = {}
 ): EditorDocument {
-    return editorDocumentOf(materialEditorExamples[name].document, overrides);
+    // A copy, so a test can change it without affecting the others.
+    return structuredClone(
+        editorDocumentOf(materialEditorExamples[name].document, overrides)
+    );
 }

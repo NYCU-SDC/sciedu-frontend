@@ -445,6 +445,62 @@ describe("answer reference panel", () => {
     });
 });
 
+describe("issue list", () => {
+    it("groups issues by page, tags them, and jumps to the content", async () => {
+        open();
+        fireEvent.click(button("新增頁面"));
+        fireEvent.change(screen.getByLabelText("頁面標題"), {
+            target: { value: "" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: /觀察與作答/ }));
+        fireEvent.click(button("選取圖文卡"));
+        fireEvent.click(button("圖片"));
+        fireEvent.click(button("返回頁面設定"));
+
+        // An empty page is only checked when publishing, so it is not counted.
+        fireEvent.click(button("2 個問題"));
+        const drawer = await screen.findByRole("dialog", { name: "問題清單" });
+        expect(
+            within(drawer)
+                .getAllByRole("heading", { level: 3 })
+                .map((heading) => heading.textContent)
+        ).toEqual(["第 1 頁 · 觀察與作答", "第 2 頁 · （未命名）"]);
+        const items = within(drawer)
+            .getAllByRole("listitem")
+            .map((item) => item.textContent);
+        expect(items).toEqual([
+            "未完成尚未選擇圖片圖文卡",
+            "頁面標題是空的頁面設定",
+            "發布時檢查這頁還沒有內容頁面設定",
+        ]);
+
+        fireEvent.click(
+            within(drawer).getByRole("button", { name: /尚未選擇圖片/ })
+        );
+        expect(
+            button("選取圖文卡第 3 項：圖片").getAttribute("aria-pressed")
+        ).toBe("true");
+        fireEvent.click(
+            within(drawer).getByRole("button", { name: /頁面標題是空的/ })
+        );
+        expect(screen.getByRole("heading", { name: "第 2 頁" })).toBeTruthy();
+        // Still open, to continue with the next one.
+        expect(within(drawer).getAllByRole("listitem")).toHaveLength(3);
+    });
+
+    it("opens course information for issues outside any page", async () => {
+        const document = exampleDocument("general", { title: "" });
+        open(document);
+        fireEvent.click(button("1 個問題"));
+        fireEvent.click(
+            await screen.findByRole("button", { name: /教材名稱是空的/ })
+        );
+        expect(
+            await screen.findByRole("dialog", { name: "教材資訊" })
+        ).toBeTruthy();
+    });
+});
+
 describe("read-only course", () => {
     it("explains why and offers no way to change content", async () => {
         open(readOnlyDocument());

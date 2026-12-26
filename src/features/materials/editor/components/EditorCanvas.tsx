@@ -1,4 +1,10 @@
-import { useState, type DragEvent, type ReactNode } from "react";
+import {
+    useEffect,
+    useRef,
+    useState,
+    type DragEvent,
+    type ReactNode,
+} from "react";
 import { Button, Menu } from "@mantine/core";
 import { Check, Plus, TriangleAlert } from "lucide-react";
 import type { PageInput, PageNode, QuestionNode } from "../../types";
@@ -85,8 +91,15 @@ function CanvasNode({
     const own = savingIssues(issues).filter(
         (issue) => issue.pageId === page.id && issue.nodeId === node.id
     );
+    const ref = useRef<HTMLDivElement>(null);
+    // Selection can come from the issue list or an insert, off screen.
+    useEffect(() => {
+        if (selected) ref.current?.scrollIntoView({ block: "nearest" });
+    }, [selected]);
+
     return (
         <div
+            ref={ref}
             className={styles.node}
             data-selected={selected || undefined}
             data-error={own.length > 0 || undefined}

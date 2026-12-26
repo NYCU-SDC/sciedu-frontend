@@ -3,6 +3,15 @@ import {
     materialPreset,
 } from "../../../../shared/network/materialChat";
 import { parsePresentation } from "../../player/presentation";
+import {
+    toDocumentPages,
+    type DocumentPageSource,
+} from "../../player/documentPage";
+import { isV2Course } from "../../../materials/document";
+import type {
+    CoursePresentation,
+    PagePresentation as DocumentPresentation,
+} from "../../../materials/types";
 import { api } from "../../../../shared/utils/api";
 import type { CourseDefinition, CourseNavigation } from "../types/types";
 
@@ -12,6 +21,8 @@ export type CourseResponse = {
     title: string;
     description?: string;
     status: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+    /** Present only on v2 courses. */
+    presentation?: CoursePresentation;
 };
 
 export type PageResponse = {
@@ -49,6 +60,15 @@ export async function fetchCourseDefinition(
     const pageDetails = await Promise.all(
         orderedPages.map((page) => api<PageDetail>(`/api/pages/${page.id}`))
     );
+
+    if (isV2Course(course))
+        return {
+            id: course.id,
+            code: course.code,
+            title: course.title,
+            pages: toDocumentDefinitionPages(pageDetails),
+            navigation,
+        };
 
     const mappedPages = await Promise.all(
         pageDetails.map(async (page, index) => {
@@ -109,4 +129,30 @@ export async function fetchCourseDefinition(
         pages: mappedPages,
         navigation,
     };
+}
+
+/** v2 courses render from presentation nodes; the legacy mapper is skipped. */
+function toDocumentDefinitionPages(
+    pages: (PageDetail & { presentation?: DocumentPresentation })[]
+): CourseDefinition["pages"] {
+    const sources: DocumentPageSource[] = pages.map((page) => {
+        if (page.presentation?.version !== 2)
+            throw new Error("新版教材頁面缺少版面設定，請聯絡管理者。");
+        return {
+            id: page.id,
+            title: page.title,
+            blocks: [...page.blocks].sort(
+                (left, right) => left.displayOrder - right.displayOrder
+            ),
+            presentation: page.presentation,
+        };
+    });
+    return toDocumentPages(sources).map((request, index) => ({
+        pageId: sources[index].id,
+        pageIndex: index,
+        request,
+        activeNavbarTitles: [index],
+        secondaryTitle: sources[index].title,
+        contextTextIds: sources[index].presentation.contextTextIds,
+    }));
 }

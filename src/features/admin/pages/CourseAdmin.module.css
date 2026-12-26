@@ -1,0 +1,27 @@
+/* Course list reuses ExperimentAdmin.module.css; only the differences live here. */
+
+/* Search, status, clear. No date or creator filter: Course has neither field. */
+.filters {
+    grid-template-columns: minmax(15rem, 1fr) minmax(8rem, 0.35fr) auto;
+}
+
+.description {
+    display: block;
+    font-weight: 400;
+    color: #525252;
+    white-space: normal;
+}
+
+.editorState {
+    max-width: 40rem;
+    padding: 1.5rem;
+}
+
+.editorState h2 {
+    margin: 0 0 0.5rem;
+}
+
+.editorState p {
+    margin: 0 0 1rem;
+    color: #525252;
+}

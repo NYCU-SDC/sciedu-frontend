@@ -66,19 +66,19 @@ python3 tools/ccm/serve.py --state /tmp/sciedu-ccm-preview-state.json --port 300
 
 開啟 `http://localhost:3002/tools/ccm/preview.html`。使用合成資料及 Chat 替身，不呼叫 Dev、LLM、不正式批改。本機完成頁顯示十二題提交資料；正式路由沿用既有 Summary/PENDING。預覽入口不納入 production 路由。
 
-## Dev 一次性上傳與發布
+## 國網一次性上傳與發布
 
-`build_upload.py` 在 `tools/ccm/build/` 產生自包含腳本、payload 和來源紀錄（不進 Git）。從已提交版本建立 bundle。固定目標 `https://dev.sciedu.sdc.nycu.club`，使用該頁面管理者 `hsien.eason@gmail.com` 的既有登入，以 `credentials: include` 呼叫 API，不讀取 cookie。
+`build_upload.py` 在 `tools/ccm/build/` 產生自包含腳本、payload 和來源紀錄（不進 Git）。從已提交版本建立 bundle。固定在前端 `https://sciedu-frontend.sdc.nycu.club` 執行，寫入後端 `https://sciedu-backend.sdc.nycu.club`，使用該頁面管理者 `hsien.eason@gmail.com` 的既有登入，以 `credentials: include` 呼叫 API，不讀取 cookie。
 
-1. 管理者在 Dev 前端開發者 Console 執行 `UPLOAD-PASTE-IN-CONSOLE.js`。
+1. 管理者在國網前端開發者 Console 執行 `UPLOAD-PASTE-IN-CONSOLE.js`。
 2. 腳本驗證環境、帳號、權限、指紋，查詢既有教材；相同完整教材沿用，不同內容停止。
 3. 建立 DRAFT：1 course、7 pages、33 TEXT、1 MEDIA、12 questions、46 PageBlocks，共 100 個建立資源；每筆先存 pending、取得 ID 後存入 localStorage 再 GET 核對。
 4. 全部讀回核對一致後發布為 PUBLISHED，再確認清單可讀；不建立實驗、不指派學生。
 5. 點「下載核對報告」，保存課程／資源 ID、HTTP 紀錄及來源 bundle 的 `SOURCE.json`。
 
-逾時或回覆遺失的 POST 結果不明時停止，不刪進度重跑。已取得 ID 可續核；401 重新登入後續傳；發布結果不明先 GET 查核。同時只允許一個上傳程序。腳本不提供跨環境切換；本輪不供國網上傳。
+逾時或回覆遺失的 POST 結果不明時停止，不刪進度重跑。已取得 ID 可續核；401 重新登入後續傳；發布結果不明先 GET 查核。同時只允許一個上傳程序。腳本不提供跨環境切換。
 
-新播放器須部署該 PR 才能呈現 CCM；Dev 資料發布不代表 Dev 已有新 UI。真實學生作答與 LLM 驗收仍需管理者指派有效實驗。
+新播放器須部署該 PR 才能呈現 CCM；資料發布不代表線上前端已有新 UI。真實學生作答與 LLM 驗收仍需管理者指派有效實驗。
 
 ## 2026-10-27 版型與上下文修正
 

@@ -53,9 +53,9 @@ python3 tools/ccm/serve.py --material tools/ccm-v2 --state /tmp/sciedu-ccm-v2-pr
 
 開啟 `http://localhost:3003/tools/ccm/preview.html`。使用合成資料與聊天替身，不會呼叫 Dev 或 LLM。
 
-## 上傳到 Dev
+## 上傳到國網
 
-步驟與安全規則同 [`tools/ccm`](../ccm/README.md#dev-一次性上傳與發布)，從已提交的版本建立：
+步驟與安全規則同 [`tools/ccm`](../ccm/README.md#國網一次性上傳與發布)，從已提交的版本建立：
 
 ```sh
 python3 tools/ccm/build_upload.py --material tools/ccm-v2

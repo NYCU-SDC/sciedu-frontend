@@ -17,7 +17,7 @@ for p in m['pages']:
   data=(ROOT/img['file']).read_bytes()
   assert hashlib.sha256(data).hexdigest()==img['sha256']
   assets[img['file']]=base64.b64encode(data).decode()
-config={'version':1,'commit':COMMIT,'frontend':'https://dev.sciedu.sdc.nycu.club','backend':'https://dev.sciedu.sdc.nycu.club','email':'hsien.eason@gmail.com','manifestSha256':hashlib.sha256(manifest_json.encode()).hexdigest()}
+config={'version':1,'commit':COMMIT,'frontend':'https://sciedu-frontend.sdc.nycu.club','backend':'https://sciedu-backend.sdc.nycu.club','email':'hsien.eason@gmail.com','manifestSha256':hashlib.sha256(manifest_json.encode()).hexdigest()}
 pack={'config':config,'manifest':m,'assets':assets}
 (OUT/'payload.json').write_text(json.dumps(pack,ensure_ascii=False,indent=2)+'\n')
 engine=(TOOLS/'uploader.mjs').read_text().replace('export async function','async function',1)

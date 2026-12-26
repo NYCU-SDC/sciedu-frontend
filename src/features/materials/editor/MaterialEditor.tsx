@@ -75,7 +75,13 @@ export default function MaterialEditor({
         const id = toast(undo.message, {
             duration: 6000,
             position: "bottom-center",
-            action: { label: "復原", onClick: () => store.undo() },
+            action: {
+                label: "復原",
+                // An older toast can linger while it fades out.
+                onClick: () => {
+                    if (store.getState().undo === undo) store.undo();
+                },
+            },
         });
         return () => {
             toast.dismiss(id);

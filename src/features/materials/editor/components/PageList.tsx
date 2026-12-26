@@ -104,7 +104,11 @@ export default function PageList() {
                             onDragStart={(event) => {
                                 setDraggedId(page.id);
                                 event.dataTransfer.effectAllowed = "move";
-                                event.dataTransfer.setData(DRAG_TYPE, "");
+                                event.dataTransfer.setData(DRAG_TYPE, "item");
+                            }}
+                            // Entering a child also has to be accepted, or a quick drop is lost.
+                            onDragEnter={(event) => {
+                                if (draggedId) event.preventDefault();
                             }}
                             onDragOver={(event) => {
                                 if (!draggedId) return;

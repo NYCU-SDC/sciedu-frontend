@@ -168,6 +168,16 @@ describe("shell and pages", () => {
         );
     });
 
+    it("ignores 「復原」 on a toast from an earlier step", async () => {
+        open();
+        fireEvent.click(button("新增頁面"));
+        const old = (await screen.findByText("已新增頁面")).closest("li")!;
+        fireEvent.click(button("下移第 1 頁"));
+        const moved = pageTitles();
+        fireEvent.click(within(old).getByRole("button", { name: "復原" }));
+        expect(pageTitles()).toEqual(moved);
+    });
+
     it("keeps the undo toast after a second change", async () => {
         open();
         fireEvent.click(button("新增頁面"));

@@ -33,7 +33,7 @@ Copy `example.env` to `.env` (never commit `.env`).
 
 - `VITE_APP_MODE` — **required**, `vite.config.ts` throws otherwise:
   `edu` (course + admin routes), `llm` (chat routes), `dev` (both).
-- `VITE_BACKEND_BASE_URL` — backend; the example points at the Dev backend.
+- `VITE_BACKEND_BASE_URL` — backend origin without `/api`; the example points at the NCHC backend.
 - `VITE_CHAT_MODE` — `real` (default) or `mock`. No automatic fallback.
 - `VITE_CHAT_PRESET` — optional agent preset; empty = backend default.
 - `VITE_ADMIN_DEMO_MODE` — local-only admin mock data; ignored in prod builds.

@@ -1,0 +1,161 @@
+.pages {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.pages h2 {
+    margin: 0;
+    font-size: 1.125rem;
+    font-weight: 500;
+}
+
+.pages h2 small {
+    margin-left: 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--color-neutral-500);
+}
+
+.pages ol {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.page {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.375rem 0.5rem;
+    border: 0.0625rem solid transparent;
+    border-radius: 0.5rem;
+}
+
+.page:hover {
+    background: var(--color-neutral-100);
+}
+
+.page[data-active] {
+    border-color: var(--mantine-primary-color-filled);
+    background: var(--mantine-color-brandTeal-0);
+}
+
+.page[data-dragging] {
+    opacity: 0.4;
+}
+
+.page[data-drop="before"] {
+    box-shadow: 0 -0.1875rem 0 var(--mantine-primary-color-filled);
+}
+
+.page[data-drop="after"] {
+    box-shadow: 0 0.1875rem 0 var(--mantine-primary-color-filled);
+}
+
+.grip {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex: none;
+    color: var(--color-neutral-400);
+    cursor: grab;
+}
+
+.select {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 0.125rem;
+    border: 0;
+    border-radius: 0.375rem;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.number {
+    display: grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    flex: none;
+    border-radius: 50%;
+    background: var(--mantine-color-brandTeal-1);
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.text {
+    display: block;
+    flex: 1;
+    min-width: 0;
+}
+
+.title {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    font-size: 0.875rem;
+}
+
+.title > span,
+.meta {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.title > span {
+    flex: 1;
+    min-width: 0;
+}
+
+.title svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex: none;
+    color: var(--mantine-primary-color-filled);
+}
+
+.meta {
+    display: block;
+    font-size: 0.6875rem;
+    color: var(--color-neutral-500);
+}
+
+.badge {
+    flex: none;
+    min-width: 1.25rem;
+    padding: 0.0625rem 0.375rem;
+    border-radius: 999px;
+    background: var(--color-red-50);
+    color: var(--color-red-700);
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-align: center;
+}
+
+/* Hidden until needed, but always there for the selected page and keyboards. */
+.actions {
+    display: none;
+    flex: none;
+}
+
+.page:hover .actions,
+.page:focus-within .actions,
+.page[data-active] .actions {
+    display: flex;
+}
+
+.add {
+    align-self: flex-start;
+    flex: none;
+}

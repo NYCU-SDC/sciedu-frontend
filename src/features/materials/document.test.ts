@@ -151,6 +151,22 @@ describe("toDocumentInput", () => {
             ).toHaveProperty("presetId", null);
         });
 
+        it("is sent as null to resolve a legacy unconfirmed preset", () => {
+            const legacy: EditorDocument = {
+                ...response,
+                preset: {
+                    selection: "LEGACY_UNCONFIRMED",
+                    presetId: null,
+                    availability: null,
+                },
+            };
+            expect(toDocumentInput(legacy, { presetId: null })).toHaveProperty(
+                "presetId",
+                null
+            );
+            expect(toDocumentInput(legacy)).not.toHaveProperty("presetId");
+        });
+
         it("is omitted when clearing an already unselected course", () => {
             expect(
                 toDocumentInput(response, { presetId: null })

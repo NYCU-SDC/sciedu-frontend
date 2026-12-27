@@ -6,14 +6,14 @@ import { Link } from "react-router";
 import CourseContentModal from "../genetics/components/CourseContentModal";
 import {
     CCM_NOTICE,
-    DEFAULT_CCM_STATES,
+    defaultCCMStates,
     type CCMSimulationStates,
 } from "./presentation";
 import { resolveAnswerReferences, type AnswerRow } from "./answerReferences";
 import { prepareMaterialMessage } from "../chat/prepareMaterialMessage";
 import {
     backendEnvironment,
-    CCM_CODE,
+    isCCMCode,
     CCM_PRESET,
 } from "../../../shared/network/materialChat";
 import { DEFAULT_SIMULATION_STATE, type SimulationState } from "./presentation";
@@ -212,7 +212,13 @@ export default function CoursePlayer({
     );
     const [ccmSimulationStates, setCCMSimulationStates] =
         useState<CCMSimulationStates>({
-            ...DEFAULT_CCM_STATES,
+            ...defaultCCMStates(
+                definition.pages.map((page) =>
+                    page.request.type === "material"
+                        ? page.request.presentation?.simulationId
+                        : undefined
+                )
+            ),
             ...restored?.ccmSimulationStates,
         });
     const [dismissedNotices, setDismissedNotices] = useState<string[]>(
@@ -507,10 +513,11 @@ export default function CoursePlayer({
                                     chatScope
                                         ? {
                                               ...chatScope,
-                                              profile:
-                                                  definition.code === CCM_CODE
-                                                      ? `${CCM_PRESET}:material-context-v2`
-                                                      : undefined,
+                                              profile: isCCMCode(
+                                                  definition.code
+                                              )
+                                                  ? `${CCM_PRESET}:material-context-v2`
+                                                  : undefined,
                                               pageId:
                                                   page.pageId ??
                                                   `legacy:${page.pageIndex}`,

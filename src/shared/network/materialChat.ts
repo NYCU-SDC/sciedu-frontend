@@ -3,13 +3,18 @@ import type { CCMSimulationStates } from "../../features/courses/player/presenta
 export const ARGUMENTATION_CODE = "scientific-argumentation-dark-room";
 export const ARGUMENTATION_PRESET = "augmentation_teacher_and_peer";
 export const CCM_CODE = "ccm-heart-and-blood";
+/** Same seven pages with the 2026-12-23 simulations; published next to CCM_CODE for comparison. */
+export const CCM_NEW_SIMULATIONS_CODE = "ccm-heart-and-blood-v2";
+export function isCCMCode(code?: string) {
+    return code === CCM_CODE || code === CCM_NEW_SIMULATIONS_CODE;
+}
 export const CCM_PRESET = "ccm-agent-rag-test";
 // Historical messages keep their original snapshot and preset when edited/retried.
 const LEGACY_CCM_PRESET = "ccm-agent-test-tw";
 export function materialPreset(code?: string) {
     return code === ARGUMENTATION_CODE
         ? ARGUMENTATION_PRESET
-        : code === CCM_CODE
+        : isCCMCode(code)
           ? CCM_PRESET
           : undefined;
 }

@@ -1,7 +1,12 @@
 from pathlib import Path
-import subprocess,json,hashlib,base64,sys
-ROOT=Path(__file__).resolve().parent
-OUT=Path(sys.argv[1]) if len(sys.argv)>1 else ROOT/'build'
+import argparse,subprocess,json,hashlib,base64
+TOOLS=Path(__file__).resolve().parent
+parser=argparse.ArgumentParser()
+parser.add_argument('out',nargs='?',type=Path)
+parser.add_argument('--material',type=Path,default=TOOLS,help='Folder with manifest.json and assets, such as tools/ccm-v2')
+args=parser.parse_args()
+ROOT=args.material.resolve()
+OUT=args.out or ROOT/'build'
 OUT.mkdir(parents=True,exist_ok=True)
 COMMIT=subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT).decode().strip()
 raw=(ROOT/'manifest.json').read_bytes();m=json.loads(raw)
@@ -12,10 +17,10 @@ for p in m['pages']:
   data=(ROOT/img['file']).read_bytes()
   assert hashlib.sha256(data).hexdigest()==img['sha256']
   assets[img['file']]=base64.b64encode(data).decode()
-config={'version':1,'commit':COMMIT,'frontend':'https://dev.sciedu.sdc.nycu.club','backend':'https://dev.sciedu.sdc.nycu.club','email':'hsien.eason@gmail.com','manifestSha256':hashlib.sha256(manifest_json.encode()).hexdigest()}
+config={'version':1,'commit':COMMIT,'frontend':'https://sciedu-frontend.sdc.nycu.club','backend':'https://sciedu-backend.sdc.nycu.club','email':'hsien.eason@gmail.com','manifestSha256':hashlib.sha256(manifest_json.encode()).hexdigest()}
 pack={'config':config,'manifest':m,'assets':assets}
 (OUT/'payload.json').write_text(json.dumps(pack,ensure_ascii=False,indent=2)+'\n')
-engine=(ROOT/'uploader.mjs').read_text().replace('export async function','async function',1)
+engine=(TOOLS/'uploader.mjs').read_text().replace('export async function','async function',1)
 bundle='''// SciEdu one-time material upload. Run only on the signed-in official frontend.
 // Contains no credentials. Creates and verifies the course, then publishes it.
 (async () => {

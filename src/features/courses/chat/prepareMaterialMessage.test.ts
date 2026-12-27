@@ -215,37 +215,59 @@ it("CCM uses its preset and separate simulations without leaking dark-room contr
         "hidden description",
     ]);
 });
-it("CCM discussion includes other pages' original figure captions and Mental Sets, or stops if any page fails", async () => {
+it("new-simulation CCM sends the named views and keeps the CCM preset", async () => {
     const data = structuredClone(input());
-    data.definition.code = "ccm-heart-and-blood";
-    if (data.page.request.type !== "material") throw Error("test fixture");
-    data.page.request.presentation!.mentalSet = 2;
-    const first = structuredClone(data.page);
-    first.pageId = "first";
-    first.contextTextIds = ["first-caption"];
-    if (first.request.type !== "material") throw Error("test fixture");
-    first.request.presentation!.mentalSet = 1;
-    first.request.presentation!.chatEnabled = false;
-    first.request.content.descriptionId = "first-body";
-    first.request.questionSections = [];
-    data.definition.pages = [first, data.page];
-    const original = vi.mocked(api).getMockImplementation()!;
-    vi.mocked(api).mockImplementation(async (path, options) => {
-        if (path.endsWith("first-caption"))
-            return { content: "心臟剖面：右心房、心室與血流方向" } as never;
-        return original(path, options);
-    });
-    const snap = decodeMaterialMessage(
-        await prepareMaterialMessage("第一頁的圖片是什麼？", data)
-    )!.context.snapshot;
-    expect(snap.page.mentalSet).toBe(2);
-    expect(snap.materialPages?.[0]).toMatchObject({
-        id: "first",
-        mentalSet: 1,
-        descriptions: ["心臟剖面：右心房、心室與血流方向"],
-    });
-    vi.mocked(api).mockImplementation(async () => {
-        throw Error("403");
-    });
-    await expect(prepareMaterialMessage("help", data)).rejects.toThrow("403");
+    data.definition.code = "ccm-heart-and-blood-v2";
+    const simulations = {
+        "ccm-heart-v2": { view: "venous-return" },
+        "ccm-blood-v2": { view: "red-cell" },
+    };
+    const { context } = decodeMaterialMessage(
+        await prepareMaterialMessage("比較我的觀察", { ...data, simulations })
+    )!;
+    expect(context.preset).toBe("ccm-agent-rag-test");
+    expect(context.snapshot.simulations).toEqual(simulations);
+    expect(context.snapshot.simulation).toBeUndefined();
+    expect(context.snapshot.materialPages).toHaveLength(
+        data.definition.pages.length
+    );
 });
+it.each(["ccm-heart-and-blood", "ccm-heart-and-blood-v2"])(
+    "%s discussion includes other pages' original figure captions and Mental Sets, or stops if any page fails",
+    async (code) => {
+        const data = structuredClone(input());
+        data.definition.code = code;
+        if (data.page.request.type !== "material") throw Error("test fixture");
+        data.page.request.presentation!.mentalSet = 2;
+        const first = structuredClone(data.page);
+        first.pageId = "first";
+        first.contextTextIds = ["first-caption"];
+        if (first.request.type !== "material") throw Error("test fixture");
+        first.request.presentation!.mentalSet = 1;
+        first.request.presentation!.chatEnabled = false;
+        first.request.content.descriptionId = "first-body";
+        first.request.questionSections = [];
+        data.definition.pages = [first, data.page];
+        const original = vi.mocked(api).getMockImplementation()!;
+        vi.mocked(api).mockImplementation(async (path, options) => {
+            if (path.endsWith("first-caption"))
+                return { content: "心臟剖面：右心房、心室與血流方向" } as never;
+            return original(path, options);
+        });
+        const snap = decodeMaterialMessage(
+            await prepareMaterialMessage("第一頁的圖片是什麼？", data)
+        )!.context.snapshot;
+        expect(snap.page.mentalSet).toBe(2);
+        expect(snap.materialPages?.[0]).toMatchObject({
+            id: "first",
+            mentalSet: 1,
+            descriptions: ["心臟剖面：右心房、心室與血流方向"],
+        });
+        vi.mocked(api).mockImplementation(async () => {
+            throw Error("403");
+        });
+        await expect(prepareMaterialMessage("help", data)).rejects.toThrow(
+            "403"
+        );
+    }
+);

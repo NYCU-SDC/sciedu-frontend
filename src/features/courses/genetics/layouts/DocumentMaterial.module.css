@@ -13,6 +13,16 @@
     min-height: 0;
 }
 
+/* Paragraphs already have this inset; keep headings off the card border too. */
+.textColumn :is(h1, h2, h3, h4, h5, h6) {
+    margin-inline: 0.75rem;
+}
+
+/* The simulation frame fills the right column, as on legacy pages. */
+.split .visual > section {
+    flex: 1 1 auto;
+}
+
 /* Text-only reading card fills the whole card. */
 .textOnly {
     grid-template-columns: minmax(0, 1fr);
@@ -70,6 +80,20 @@
 .figure img {
     min-height: 0;
     flex: 1;
+}
+
+@media (min-width: 64rem) {
+    /* The questions keep their height, so stop the card from shrinking to 0. */
+    .scrollSection .split,
+    .scrollSection .textOnly {
+        min-height: 20rem;
+    }
+
+    /* Beats Material .combinedSection .questionList > *, which sizes to text. */
+    .stackedSection .questionsRow > * {
+        flex: 1 1 0;
+        min-width: 0;
+    }
 }
 
 /* Narrow screens: split stacks vertically, row becomes a column. Display only. */

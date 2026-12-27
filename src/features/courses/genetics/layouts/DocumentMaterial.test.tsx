@@ -17,6 +17,7 @@ import type {
     DocumentPage,
     DocumentReadingItem,
 } from "../../player/documentPage";
+import { resolveDocumentAnswerReferences } from "../../player/answerReferences";
 import type { CoursePageRequest } from "../types/types";
 import DocumentMaterial from "./DocumentMaterial";
 import Material from "./Material";
@@ -26,6 +27,17 @@ vi.mock("../../../../shared/utils/api", () => ({
         const id = path.split("/").pop()!;
         if (path.startsWith("/api/content/text/"))
             return { content: `文字 ${id}` };
+        if (path === "/api/questions/broken") throw new Error("offline");
+        if (path === "/api/questions/choice")
+            return {
+                id,
+                type: "CHOICE",
+                content: "選一個",
+                options: [
+                    { id: "option-a", label: "A", content: "會看到玩偶" },
+                    { id: "option-b", label: "B", content: "看不到玩偶" },
+                ],
+            };
         if (path.startsWith("/api/questions/"))
             return { id, type: "TEXT", content: `題目內容 ${id}`, options: [] };
         throw new Error(`unexpected ${path}`);
@@ -219,6 +231,86 @@ describe("DocumentMaterial layouts", () => {
         expect(await screen.findByText("題目 1｜觀察")).toBeTruthy();
     });
 
+    it("keeps the saved order of text and visuals on stacked pages", async () => {
+        const text = (id: string): DocumentReadingItem => ({
+            kind: "text",
+            id: `n-${id}`,
+            textId: id,
+        });
+        const image = (id: string): DocumentReadingItem => ({
+            kind: "image",
+            id: `n-${id}`,
+            mediaId: id,
+            alt: id,
+            caption: "",
+        });
+        const reading = [
+            text("t1"),
+            image("m1"),
+            text("t2"),
+            image("m2"),
+            image("m3"),
+        ];
+        const order = (card: HTMLElement) =>
+            [...card.querySelectorAll("p, img")].map(
+                (element) => element.textContent || element.getAttribute("alt")
+            );
+
+        wrap(
+            <DocumentMaterial
+                {...baseProps}
+                data={documentPage({
+                    reading,
+                    layout: { reading: "stacked", questions: "row" },
+                })}
+            />
+        );
+        await screen.findByText("文字 t2");
+        expect(order(readingCard())).toEqual([
+            "文字 t1",
+            "m1",
+            "文字 t2",
+            "m2",
+            "m3",
+        ]);
+        // Adjacent images still share one gallery.
+        expect(
+            [
+                ...readingCard().querySelectorAll<HTMLElement>(
+                    "[data-image-count]"
+                ),
+            ].map((gallery) => gallery.dataset.imageCount)
+        ).toEqual(["1", "2"]);
+        cleanup();
+
+        // split ignores the interleaving: all text first, then all visuals.
+        wrap(
+            <DocumentMaterial {...baseProps} data={documentPage({ reading })} />
+        );
+        await screen.findByText("文字 t2");
+        expect(order(readingCard())).toEqual([
+            "文字 t1",
+            "文字 t2",
+            "m1",
+            "m2",
+            "m3",
+        ]);
+    });
+
+    it("shows the preview label once, without SciArg wording by default", () => {
+        wrap(
+            <DocumentMaterial
+                {...baseProps}
+                data={documentPage({
+                    preview: true,
+                    reading: [IMAGE, TEXT, { ...IMAGE, id: "n-image-2" }],
+                    layout: { reading: "stacked", questions: "row" },
+                })}
+            />
+        );
+        expect(screen.getAllByText("靜態示意圖")).toHaveLength(1);
+    });
+
     it("shows the image caption", () => {
         wrap(<DocumentMaterial {...baseProps} data={documentPage()} />);
         expect(screen.getByText("圖說")).toBeTruthy();
@@ -299,6 +391,54 @@ describe("DocumentMaterial layouts", () => {
         expect(screen.queryByRole("table")).toBeNull();
         expect(screen.getByLabelText("學生之前的回答")).toBeTruthy();
         expect(screen.getByText("我的答案")).toBeTruthy();
+    });
+});
+
+describe("DocumentMaterial answer references", () => {
+    const renderReference = (questionId: string, answer?: string) =>
+        wrap(
+            <DocumentMaterial
+                {...baseProps}
+                answerRows={resolveDocumentAnswerReferences(
+                    [{ pageIndex: 0, questionId, label: "初始回答" }],
+                    answer ? { 0: { [questionId]: answer } } : {},
+                    [],
+                    "experiment-1"
+                )}
+                data={documentPage({
+                    answerReference: {
+                        id: "ref",
+                        title: "先前回答",
+                        display: "single",
+                        references: [
+                            { pageIndex: 0, questionId, label: "初始回答" },
+                        ],
+                    },
+                })}
+            />
+        );
+
+    it("shows the option text of a CHOICE answer, never its id", async () => {
+        renderReference("choice", "option-b");
+        expect(screen.queryByText("option-b")).toBeNull();
+        expect(await screen.findByText("B. 看不到玩偶")).toBeTruthy();
+        expect(screen.queryByText("option-b")).toBeNull();
+    });
+
+    it("does not show a raw id when the question or option is missing", async () => {
+        renderReference("broken", "option-b");
+        expect(await screen.findByText("回答載入失敗")).toBeTruthy();
+        cleanup();
+        renderReference("choice", "removed-option");
+        expect(await screen.findByText("找不到選項內容")).toBeTruthy();
+    });
+
+    it("keeps text answers and the unanswered placeholder", async () => {
+        renderReference("q0", "我的答案");
+        expect(await screen.findByText("我的答案")).toBeTruthy();
+        cleanup();
+        renderReference("choice");
+        expect(screen.getByText("尚未取得本次回答")).toBeTruthy();
     });
 });
 

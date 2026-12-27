@@ -8,7 +8,7 @@ import type {
     CCMSimulationStates,
     SimulationState,
 } from "../../player/presentation";
-import type { AnswerRow } from "../../player/answerReferences";
+import { answerText, type AnswerRow } from "../../player/answerReferences";
 import type {
     DocumentPage,
     DocumentReadingItem,
@@ -56,13 +56,40 @@ type Props = {
 
 type ImageItem = Extract<DocumentReadingItem, { kind: "image" }>;
 
-function DocumentImages({ images }: { images: ImageItem[] }) {
+type SimulationItem = Extract<DocumentReadingItem, { kind: "simulation" }>;
+type VisualItem = ImageItem | SimulationItem;
+
+/** Consecutive visuals share one panel, so adjacent images stay side by side. */
+type ReadingGroup =
+    | { kind: "text"; textIndex: number }
+    | { kind: "visual"; items: VisualItem[] };
+
+function groupReading(items: DocumentReadingItem[]): ReadingGroup[] {
+    const groups: ReadingGroup[] = [];
+    let textIndex = 0;
+    for (const item of items) {
+        const last = groups.at(-1);
+        if (item.kind === "text")
+            groups.push({ kind: "text", textIndex: textIndex++ });
+        else if (last?.kind === "visual") last.items.push(item);
+        else groups.push({ kind: "visual", items: [item] });
+    }
+    return groups;
+}
+
+function DocumentImages({
+    images,
+    startIndex,
+}: {
+    images: ImageItem[];
+    startIndex: number;
+}) {
     const [failed, setFailed] = useState<Record<string, boolean>>({});
     const [expanded, setExpanded] = useState<ImageItem | null>(null);
     const srcOf = (image: ImageItem) =>
         `${BASE_URL}/api/content/media/${image.mediaId}`;
     const altOf = (image: ImageItem, index: number) =>
-        image.alt || `教材圖片 ${index + 1}`;
+        image.alt || `教材圖片 ${startIndex + index + 1}`;
 
     return (
         <>
@@ -73,7 +100,7 @@ function DocumentImages({ images }: { images: ImageItem[] }) {
                 {images.map((image, index) =>
                     failed[image.id] ? (
                         <span className={styles.errorText} key={image.id}>
-                            圖片 {index + 1} 載入失敗
+                            圖片 {startIndex + index + 1} 載入失敗
                         </span>
                     ) : (
                         <figure
@@ -147,7 +174,10 @@ export default function DocumentMaterial({
     const images = reading.filter(
         (item): item is ImageItem => item.kind === "image"
     );
-    const simulation = reading.find((item) => item.kind === "simulation");
+    // A reading card has at most one simulation; the editor blocks a second.
+    const simulation = reading.find(
+        (item): item is SimulationItem => item.kind === "simulation"
+    );
     const hasVisual = images.length > 0 || simulation !== undefined;
 
     const textQueries = useQueries({
@@ -164,6 +194,21 @@ export default function DocumentMaterial({
                 api<QuestionResponse>(`/api/questions/${question.questionId}`),
         })),
     });
+
+    const references = page.answerReference?.references ?? [];
+    const referenceQueries = useQueries({
+        queries: references.map(({ questionId }, index) => ({
+            queryKey: ["question", questionId],
+            queryFn: () =>
+                api<QuestionResponse>(`/api/questions/${questionId}`),
+            enabled: answerRows?.[index]?.answeredQuestionId !== undefined,
+        })),
+    });
+    const referenceAnswer = (index: number) => {
+        const row = answerRows?.[index];
+        const query = referenceQueries[index];
+        return row && answerText(row, query?.data, query?.isError ?? false);
+    };
 
     const submittableQuestions = useMemo(
         () =>
@@ -218,35 +263,86 @@ export default function DocumentMaterial({
         );
     });
 
-    const visual = hasVisual && (
-        <div className={styles.visualPanel}>
-            {page.preview && (
-                <p className={styles.previewLabel}>
-                    {page.previewLabel ?? "靜態示意圖・互動模擬於第三頁開放"}
-                </p>
-            )}
-            {images.length > 0 && <DocumentImages images={images} />}
-            {simulation &&
-                isActive &&
-                (simulation.simulationId === "dark-room-v1" ? (
-                    <Simulation
-                        id="dark-room-v1"
-                        state={simulationState}
-                        onChange={onSimulationChange}
-                    />
-                ) : (
-                    <CCMSimulation
-                        id={simulation.simulationId}
-                        embedded={stacked}
-                        state={ccmSimulationStates?.[simulation.simulationId]}
-                        onChange={(state) =>
-                            onCCMSimulationChange?.({
-                                [simulation.simulationId]: state,
-                            })
-                        }
-                    />
-                ))}
-        </div>
+    const simulationPanel = (item: SimulationItem) =>
+        isActive &&
+        (item.simulationId === "dark-room-v1" ? (
+            <Simulation
+                key={item.id}
+                id="dark-room-v1"
+                state={simulationState}
+                onChange={onSimulationChange}
+            />
+        ) : (
+            <CCMSimulation
+                key={item.id}
+                id={item.simulationId}
+                embedded={stacked}
+                state={ccmSimulationStates?.[item.simulationId]}
+                onChange={(state) =>
+                    onCCMSimulationChange?.({ [item.simulationId]: state })
+                }
+            />
+        ));
+
+    /** One panel of visuals, in order. Adjacent images share a gallery. */
+    const visualPanel = (items: VisualItem[], showPreviewLabel: boolean) => {
+        const runs: (ImageItem[] | SimulationItem)[] = [];
+        for (const item of items) {
+            const last = runs.at(-1);
+            if (item.kind === "simulation") runs.push(item);
+            else if (Array.isArray(last)) last.push(item);
+            else runs.push([item]);
+        }
+        return (
+            <div
+                className={`${styles.visualPanel} ${documentStyles.visual}`}
+                key={items[0].id}
+            >
+                {page.preview && showPreviewLabel && (
+                    <p className={styles.previewLabel}>
+                        {page.previewLabel ?? "靜態示意圖"}
+                    </p>
+                )}
+                {runs.map((run) =>
+                    Array.isArray(run) ? (
+                        <DocumentImages
+                            key={run[0].id}
+                            images={run}
+                            startIndex={images.indexOf(run[0])}
+                        />
+                    ) : (
+                        simulationPanel(run)
+                    )
+                )}
+            </div>
+        );
+    };
+
+    /** stacked follows the saved order, so text and visuals can alternate. */
+    const stackedContent = () => {
+        const groups = groupReading(
+            reading.filter(
+                (item) => item.kind !== "simulation" || item === simulation
+            )
+        );
+        const firstVisual = groups.find(({ kind }) => kind === "visual");
+        return groups.map((group) =>
+            group.kind === "text"
+                ? textBlocks[group.textIndex]
+                : visualPanel(group.items, group === firstVisual)
+        );
+    };
+
+    /** split always keeps text on the left and visuals on the right. */
+    const splitContent = () => (
+        <>
+            <div className={documentStyles.textColumn}>{textBlocks}</div>
+            {hasVisual &&
+                visualPanel(
+                    simulation ? [...images, simulation] : images,
+                    true
+                )}
+        </>
     );
 
     const readingCard = page.reading && (
@@ -260,12 +356,7 @@ export default function DocumentMaterial({
             data-text-only={hasVisual ? undefined : true}
             aria-label="教材圖文"
         >
-            {stacked || !hasVisual ? (
-                textBlocks
-            ) : (
-                <div className={documentStyles.textColumn}>{textBlocks}</div>
-            )}
-            {visual}
+            {stacked ? stackedContent() : splitContent()}
         </div>
     );
 
@@ -295,7 +386,7 @@ export default function DocumentMaterial({
                             {reference.display === "single" ? (
                                 <>
                                     <small>{answerRows[0]?.status}</small>
-                                    <p>{answerRows[0]?.answer}</p>
+                                    <p>{referenceAnswer(0)}</p>
                                 </>
                             ) : (
                                 <table className={styles.answerTable}>
@@ -311,7 +402,7 @@ export default function DocumentMaterial({
                                                 <th scope="row">{row.label}</th>
                                                 <td>
                                                     <small>{row.status}</small>
-                                                    <p>{row.answer}</p>
+                                                    <p>{referenceAnswer(i)}</p>
                                                 </td>
                                             </tr>
                                         ))}

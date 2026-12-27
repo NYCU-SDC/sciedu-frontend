@@ -105,8 +105,32 @@ describe("toDocumentPages", () => {
                 label: "初始回答",
                 answer: "我的答案",
                 status: "本次紀錄（提交狀態未確認）",
+                answeredQuestionId: first.blocks[2].resourceId,
             },
         ]);
+    });
+
+    it("uses the submitted option when a CHOICE answer has no local draft", () => {
+        const [row] = resolveDocumentAnswerReferences(
+            [{ pageIndex: 0, questionId: "q", label: "選擇" }],
+            {},
+            [
+                {
+                    id: "a",
+                    questionId: "q",
+                    experimentId: "experiment-1",
+                    userId: "u",
+                    selectedOptionId: "option-b",
+                    createdAt: "2026-12-27T00:00:00Z",
+                },
+            ],
+            "experiment-1"
+        );
+        expect(row).toMatchObject({
+            answer: "option-b",
+            status: "已確認提交",
+            answeredQuestionId: "q",
+        });
     });
 
     it("rejects a reference to the same or a later page", () => {

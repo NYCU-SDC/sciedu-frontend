@@ -4,6 +4,8 @@ import threading
 import uuid
 from datetime import datetime, timezone
 
+# The current CCM preset, plus the one older conversations keep when edited.
+PRESETS = {'ccm-agent-rag-test', 'ccm-agent-test-tw'}
 CHATS = {}
 REQUESTS = []
 LOCK = threading.Lock()
@@ -47,7 +49,7 @@ def handle(handler, method, path):
             handler.send_error(405)
             return True
         body = json.loads(handler.rfile.read(int(handler.headers.get('Content-Length', '0'))))
-        if set(body) - {'content', 'previousID', 'preset'} or body.get('preset') != 'ccm-agent-test-tw':
+        if set(body) - {'content', 'previousID', 'preset'} or body.get('preset') not in PRESETS:
             handler.send_error(400, 'Unexpected API fields or preset')
             return True
         REQUESTS.append(dict(chatID=cid, **body))

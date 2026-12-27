@@ -11,6 +11,14 @@ export const SIMULATIONS = {
         src: "/simulations/ccm/v1/marrow.html",
         title: "骨髓造血互動模擬",
     },
+    "ccm-heart-v2": {
+        src: "/simulations/ccm/v2/heart.html",
+        title: "心臟血流",
+    },
+    "ccm-blood-v2": {
+        src: "/simulations/ccm/v2/blood.html",
+        title: "血液成分的來源",
+    },
 } as const;
 export type SimulationId = keyof typeof SIMULATIONS;
 export type SimulationState = { led: boolean; partition: boolean };
@@ -18,20 +26,56 @@ export const DEFAULT_SIMULATION_STATE: SimulationState = {
     led: true,
     partition: false,
 };
-export type CCMSimulationState = { position: number; speed: number };
-export const DEFAULT_CCM_STATES = {
+export type CCMSimulationId = Exclude<SimulationId, "dark-room-v1">;
+export type CCMPlaybackState = { position: number; speed: number };
+/** The 2026-12-23 simulations have no seek bar or speed menu, only named views. */
+export type CCMViewState = { view: string };
+export type CCMSimulationState = CCMPlaybackState | CCMViewState;
+export type CCMSimulationStates = Partial<
+    Record<CCMSimulationId, CCMSimulationState>
+>;
+const DEFAULT_CCM_STATES: CCMSimulationStates = {
     "ccm-heart-v1": { position: 0, speed: 0.65 },
     "ccm-marrow-v1": { position: 0, speed: 1 },
 };
-export type CCMSimulationStates = Partial<
-    Record<"ccm-heart-v1" | "ccm-marrow-v1", CCMSimulationState>
->;
+// Must match the views listed in tools/ccm-v2/prepare_simulations.py.
+export const CCM_VIEWS: Partial<Record<string, readonly string[]>> = {
+    "ccm-heart-v2": [
+        "full-cycle",
+        "venous-return",
+        "ventricular-filling",
+        "atrial-contraction",
+        "av-valves-closed",
+        "ventricular-contraction",
+        "ventricular-relaxation",
+    ],
+    "ccm-blood-v2": [
+        "composition",
+        "red-marrow",
+        "liver",
+        "red-cell",
+        "white-cell",
+        "platelet",
+        "hemoglobin",
+    ],
+};
+/** Initial settings for the simulations a course uses; others stay out of its chat snapshot. */
+export function defaultCCMStates(
+    usedIds: Iterable<string | undefined>
+): CCMSimulationStates {
+    const used = new Set(usedIds);
+    return Object.fromEntries(
+        Object.entries(DEFAULT_CCM_STATES).filter(([id]) => used.has(id))
+    );
+}
 export function validCCMState(
     id: string,
     value: unknown
 ): value is CCMSimulationState {
     if (!value || typeof value !== "object") return false;
-    const s = value as CCMSimulationState;
+    const views = CCM_VIEWS[id];
+    if (views) return views.includes((value as CCMViewState).view);
+    const s = value as CCMPlaybackState;
     return (
         Number.isFinite(s.position) &&
         s.position >= 0 &&

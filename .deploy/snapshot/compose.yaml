@@ -13,6 +13,8 @@ services:
             - "traefik.http.routers.sciedu-frontend-$VERSION.entrypoints=websecure"
             - "traefik.http.routers.sciedu-frontend-$VERSION.tls=true"
             - "traefik.http.routers.sciedu-frontend-$VERSION.tls.certresolver=cloudflare"
+            - "traefik.http.routers.sciedu-frontend-$VERSION.tls.domains[0].main=sciedu.sdc.nycu.club"
+            - "traefik.http.routers.sciedu-frontend-$VERSION.tls.domains[0].sans=*.sciedu.sdc.nycu.club"
 
 networks:
     traefik:

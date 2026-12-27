@@ -9,6 +9,7 @@ import {
     TextInput,
     Title,
 } from "@mantine/core";
+import { useDebouncedCallback } from "@mantine/hooks";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Plus, Search } from "lucide-react";
 import { useNavigate } from "react-router";
@@ -33,17 +34,26 @@ const statusColors: Record<CourseStatus, string> = {
     ARCHIVED: "dark",
 };
 
+const SEARCH_DEBOUNCE_MS = 300;
+
+/** Only an explicit null means editable; a backend may not send it yet. */
 function editStatus(course: CourseListItem) {
+    if (course.editBlockedReason === undefined) return "—";
     return editStatusLabels[course.editBlockedReason ?? "EDITABLE"];
 }
 
 export default function CourseListPage() {
     useDocumentTitle("教材管理");
     const navigate = useNavigate();
+    const [searchInput, setSearchInput] = useState("");
     const [search, setSearch] = useState("");
     const [status, setStatus] = useState<CourseStatus | null>(null);
     const [page, setPage] = useState(1);
     const [creating, setCreating] = useState(false);
+    const applySearch = useDebouncedCallback((value: string) => {
+        setSearch(value);
+        setPage(1);
+    }, SEARCH_DEBOUNCE_MS);
 
     const coursesQuery = useQuery({
         queryKey: ["admin", "courses", "list", search.trim(), status, page],
@@ -97,10 +107,10 @@ export default function CourseListPage() {
                         aria-label="搜尋教材代碼或名稱"
                         placeholder="搜尋教材代碼或名稱"
                         maxLength={200}
-                        value={search}
+                        value={searchInput}
                         onChange={(event) => {
-                            setSearch(event.currentTarget.value);
-                            setPage(1);
+                            setSearchInput(event.currentTarget.value);
+                            applySearch(event.currentTarget.value);
                         }}
                         leftSection={<Search size={16} aria-hidden="true" />}
                     />
@@ -120,6 +130,8 @@ export default function CourseListPage() {
                     <Button
                         variant="subtle"
                         onClick={() => {
+                            applySearch.cancel();
+                            setSearchInput("");
                             setSearch("");
                             setStatus(null);
                             setPage(1);

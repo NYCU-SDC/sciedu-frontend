@@ -15,6 +15,7 @@ import { ApiError, newIdempotencyKey } from "../../../shared/utils/api";
 import { isCodeConflict } from "../courseLabels";
 import { createCourse } from "../services/courseRepository";
 import styles from "./AddParticipantModal.module.css";
+import courseStyles from "../pages/CourseAdmin.module.css";
 
 type Props = {
     onClose: () => void;
@@ -41,6 +42,12 @@ export default function CreateCourseModal({ onClose }: Props) {
         },
     });
 
+    // Closing cannot undo a request already sent, so wait for its result.
+    const isCreating = mutation.isPending;
+    const close = () => {
+        if (!isCreating) onClose();
+    };
+
     const edit = (setter: (value: string) => void) => (value: string) => {
         setter(value);
         keyRef.current = newIdempotencyKey();
@@ -57,13 +64,15 @@ export default function CreateCourseModal({ onClose }: Props) {
                 ? mutation.error.message
                 : "建立教材失敗，請稍後再試。"
             : undefined;
-    const canSubmit =
-        code.trim() !== "" && title.trim() !== "" && !mutation.isPending;
+    const canSubmit = code.trim() !== "" && title.trim() !== "" && !isCreating;
 
     return (
         <Modal
             opened
-            onClose={onClose}
+            onClose={close}
+            closeOnClickOutside={!isCreating}
+            closeOnEscape={!isCreating}
+            withCloseButton={!isCreating}
             title="新增教材"
             centered
             size="lg"
@@ -72,7 +81,7 @@ export default function CreateCourseModal({ onClose }: Props) {
             classNames={{
                 content: styles.modal,
                 header: styles.header,
-                body: styles.body,
+                body: courseStyles.createBody,
             }}
         >
             <form
@@ -88,6 +97,7 @@ export default function CreateCourseModal({ onClose }: Props) {
                         label="教材代碼"
                         description="唯一代碼，建立後用來辨識教材，例如 GEN-03"
                         maxLength={100}
+                        readOnly={isCreating}
                         value={code}
                         error={codeError}
                         onChange={(event) =>
@@ -98,6 +108,7 @@ export default function CreateCourseModal({ onClose }: Props) {
                         required
                         label="教材名稱"
                         maxLength={200}
+                        readOnly={isCreating}
                         value={title}
                         onChange={(event) =>
                             edit(setTitle)(event.currentTarget.value)
@@ -106,6 +117,7 @@ export default function CreateCourseModal({ onClose }: Props) {
                     <Textarea
                         label="教材說明"
                         maxLength={4000}
+                        readOnly={isCreating}
                         rows={3}
                         value={description}
                         onChange={(event) =>
@@ -118,12 +130,16 @@ export default function CreateCourseModal({ onClose }: Props) {
                         </Text>
                     )}
                     <Group justify="flex-end" gap="sm">
-                        <Button variant="default" onClick={onClose}>
+                        <Button
+                            variant="default"
+                            disabled={isCreating}
+                            onClick={close}
+                        >
                             取消
                         </Button>
                         <Button
                             type="submit"
-                            loading={mutation.isPending}
+                            loading={isCreating}
                             disabled={!canSubmit}
                         >
                             建立並開始編輯

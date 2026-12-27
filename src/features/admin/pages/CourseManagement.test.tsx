@@ -193,6 +193,35 @@ describe("CourseListPage", () => {
         ]);
     });
 
+    it("does not call a course editable when the backend omits the field", async () => {
+        const legacy: Partial<CourseListItem> = course({});
+        delete legacy.editable;
+        delete legacy.editBlockedReason;
+        vi.mocked(listCourses).mockResolvedValue(
+            page([legacy as CourseListItem])
+        );
+        renderList();
+        await screen.findByText("GEN-01");
+        expect(screen.queryByText("可編輯")).toBeNull();
+        expect(screen.getByText("—")).toBeTruthy();
+    });
+
+    it("sends one request after typing stops", async () => {
+        vi.mocked(listCourses).mockResolvedValue(page([course({})]));
+        renderList();
+        await screen.findByText("GEN-01");
+        vi.mocked(listCourses).mockClear();
+        for (const value of ["G", "GE", "GEN"])
+            fireEvent.change(screen.getByLabelText("搜尋教材代碼或名稱"), {
+                target: { value },
+            });
+        await waitFor(() => expect(listCourses).toHaveBeenCalled());
+        expect(listCourses).toHaveBeenCalledTimes(1);
+        expect(listCourses).toHaveBeenCalledWith(
+            expect.objectContaining({ search: "GEN", page: 1 })
+        );
+    });
+
     it("sends search and status to the backend and resets to page 1", async () => {
         vi.mocked(listCourses).mockResolvedValue(
             page([course({})], { totalPages: 3, totalItems: 41 })
@@ -326,6 +355,32 @@ describe("CreateCourseModal", () => {
         submit();
         await waitFor(() => expect(createCourse).toHaveBeenCalledTimes(3));
         expect(vi.mocked(createCourse).mock.calls[2][1]).not.toBe(first[1]);
+    });
+
+    it("cannot be closed while the course is being created", async () => {
+        let fail!: (error: Error) => void;
+        vi.mocked(createCourse).mockReturnValue(
+            new Promise((__, reject) => {
+                fail = reject;
+            })
+        );
+        await openModal();
+        submit();
+
+        const cancel = screen.getByRole("button", { name: "取消" });
+        await waitFor(() => expect(cancel).toHaveProperty("disabled", true));
+        const dialog = screen.getByRole("dialog");
+        // No close button in the header while pending.
+        expect(dialog.querySelector(".mantine-Modal-close")).toBeNull();
+        fireEvent.keyDown(dialog, { key: "Escape" });
+        fireEvent.click(document.querySelector(".mantine-Modal-inner")!);
+        expect(screen.getByRole("dialog")).toBeTruthy();
+
+        // After a failure the modal can be closed again.
+        fail(new Error("network"));
+        await screen.findByText("建立教材失敗，請稍後再試。");
+        fireEvent.click(cancel);
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     });
 
     it("opens the editor for the new course", async () => {

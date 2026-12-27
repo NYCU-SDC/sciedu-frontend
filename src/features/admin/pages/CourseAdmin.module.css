@@ -5,6 +5,11 @@
     grid-template-columns: minmax(15rem, 1fr) minmax(8rem, 0.35fr) auto;
 }
 
+.createBody {
+    padding: 1rem 2rem 1.5rem;
+    overflow-y: auto;
+}
+
 .description {
     display: block;
     font-weight: 400;

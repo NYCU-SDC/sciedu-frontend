@@ -22,7 +22,17 @@ export async function loadEditorDocument(
     courseId: string
 ): Promise<EditorDocument> {
     const demo = await loadDemo();
-    return demo ? demo.loadDocument(courseId) : fetchEditorDocument(courseId);
+    if (demo) return demo.loadDocument(courseId);
+    const document = await fetchEditorDocument(courseId);
+    return {
+        ...document,
+        // The contract says an array, but the backend sends null for a page
+        // without content.
+        pages: document.pages.map((page) => ({
+            ...page,
+            blocks: page.blocks ?? [],
+        })),
+    };
 }
 
 /** POST /api/content/text */

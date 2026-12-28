@@ -2,9 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as ApiModule from "../../../../shared/utils/api";
 import { api } from "../../../../shared/utils/api";
 import { materialEditorExamples } from "../../fixtures/materialEditor";
+import { createEditorState } from "../state/editorState";
+import { exampleDocument } from "../testDocuments";
 import {
     createQuestion,
     createText,
+    loadEditorDocument,
     saveEditorDocument,
     uploadMaterialImage,
 } from "./editorRepository";
@@ -22,6 +25,19 @@ beforeEach(() => {
 });
 
 describe("editor requests", () => {
+    it("opens a page without content, which the backend returns with null blocks", async () => {
+        const document = exampleDocument();
+        const empty = {
+            ...document.pages[0],
+            blocks: null,
+            presentation: { ...document.pages[0].presentation, nodes: [] },
+        };
+        vi.mocked(api).mockResolvedValue({ ...document, pages: [empty] });
+        const loaded = await loadEditorDocument("course-1");
+        expect(api).toHaveBeenCalledWith("/api/courses/course-1/editor");
+        expect(createEditorState(loaded).document.pages[0].blocks).toEqual([]);
+    });
+
     it("creates texts and questions with an idempotency key", async () => {
         await createText("內容", "key-1");
         await createQuestion({ type: "TEXT", content: "題幹" }, "key-2");

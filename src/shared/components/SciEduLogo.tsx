@@ -1,8 +1,8 @@
-type LogoProps = {
+type SciEduLogoProps = {
     className?: string;
 };
 
-export default function Logo({ className }: LogoProps) {
+export default function SciEduLogo({ className }: SciEduLogoProps) {
     return (
         <svg className={className} viewBox="0 0 32 32" aria-hidden="true">
             <circle cx="16" cy="16" r="16" fill="#f97316" />

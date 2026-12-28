@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { usePostHog } from "@posthog/react";
 
@@ -8,7 +8,8 @@ import {
 } from "../../../shared/auth/loginReturnTo";
 import { useAuth } from "../../../shared/auth";
 import { useDocumentTitle } from "../../../shared/hooks";
-import Logo from "../../../shared/components/Logo";
+import SciEduLogo from "../../../shared/components/SciEduLogo";
+import SciLLMLogo from "../../../shared/components/SciLLMLogo";
 import styles from "./LoginPage.module.css";
 
 function GoogleIcon() {
@@ -38,10 +39,21 @@ function GoogleIcon() {
     );
 }
 
+const SCIEDU_BRAND = { name: "SciEdu", Logo: SciEduLogo };
+const SCILLM_BRAND = { name: "SciLLM", Logo: SciLLMLogo };
+
+function brandFor(returnTo: string) {
+    return /^\/chat(?:[/?#]|$)/.test(returnTo) ? SCILLM_BRAND : SCIEDU_BRAND;
+}
+
 export default function LoginPage() {
     const { login, isAuthenticated, isLoading } = useAuth();
     const navigate = useNavigate();
     const posthog = usePostHog();
+    // Read once: the return path is cleared right before leaving this page.
+    const [{ name: brandName, Logo: BrandLogo }] = useState(() =>
+        brandFor(loginReturnTo())
+    );
 
     useDocumentTitle("登入");
 
@@ -56,8 +68,8 @@ export default function LoginPage() {
     return (
         <div className={styles.page}>
             <header className={styles.brand}>
-                <Logo className={styles.brandIcon} />
-                <span className={styles.brandName}>SciLLM</span>
+                <BrandLogo className={styles.brandIcon} />
+                <span className={styles.brandName}>{brandName}</span>
             </header>
 
             <main className={styles.loginArea}>
@@ -70,7 +82,7 @@ export default function LoginPage() {
                             您好，歡迎回來
                         </h1>
                         <p className={styles.subtitle}>
-                            繼續使用 SciLLM 的學習
+                            繼續使用 {brandName} 的學習
                         </p>
                     </div>
 

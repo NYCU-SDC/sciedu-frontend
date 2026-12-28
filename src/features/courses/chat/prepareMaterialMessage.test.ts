@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../../../shared/utils/api";
-import { prepareMaterialMessage } from "./prepareMaterialMessage";
+import {
+    hasMaterialChat,
+    prepareMaterialMessage,
+} from "./prepareMaterialMessage";
 import {
     ARGUMENTATION_CODE,
     ARGUMENTATION_PRESET,
@@ -309,3 +312,38 @@ it.each([ARGUMENTATION_CODE, "ccm-heart-and-blood"])(
         );
     }
 );
+
+it("marks only the page's opening message as a kickoff", async () => {
+    const wire = await prepareMaterialMessage("開始", {
+        ...input(),
+        kickoff: true,
+    });
+    const opening = decodeMaterialMessage(wire)!;
+    expect(opening.text).toBe("開始");
+    expect(opening.context.kickoff).toBe(true);
+    expect(opening.context.preset).toBe(ARGUMENTATION_PRESET);
+    // Regenerating reuses the snapshot, so the resent message stays hidden.
+    expect(
+        decodeMaterialMessage(encodeMaterialMessage("開始", opening.context))
+            ?.context.kickoff
+    ).toBe(true);
+
+    const typed = await prepareMaterialMessage("開始", input());
+    expect(decodeMaterialMessage(typed)!.context).not.toHaveProperty("kickoff");
+    expect(
+        decodeMaterialMessage(wire.replace('"kickoff":true', '"kickoff":"x"'))
+    ).toBeNull();
+});
+it("knows which pages can prepare a message", () => {
+    expect(hasMaterialChat(page)).toBe(true);
+    const request = page.request as Extract<
+        CoursePageRequest["request"],
+        { type: "material" }
+    >;
+    expect(
+        hasMaterialChat({
+            ...page,
+            request: { ...request, presentation: undefined },
+        })
+    ).toBe(false);
+});

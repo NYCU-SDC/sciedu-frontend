@@ -79,6 +79,10 @@ updating the importers and their tests.
   states only. Never include answer keys, grades, other students' data, emails
   or cookies. Over the size limit in `prepareMaterialMessage.ts` (UTF-8 bytes) → keep the input and stop sending; don't
   truncate or switch presets.
+- On pages with a bound preset, `useCourseChatController` sends 「開始」 by itself
+  when the page is active and has no stored chat (`kickoff: true` in the
+  envelope). The UI hides that message. It never runs in review mode and never
+  retries by itself.
 - Chat IDs are stored per page via `shared/auth/courseChatStorage.ts`. Retry /
   edit reuse the original snapshot; only new messages read fresh content.
 - Full contract: `docs/material-chat.md`.

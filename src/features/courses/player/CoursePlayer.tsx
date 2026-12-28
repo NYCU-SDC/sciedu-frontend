@@ -15,11 +15,15 @@ import {
     type AnswerRow,
 } from "./answerReferences";
 import { documentSimulationId } from "./documentPage";
-import { prepareMaterialMessage } from "../chat/prepareMaterialMessage";
+import {
+    hasMaterialChat,
+    prepareMaterialMessage,
+} from "../chat/prepareMaterialMessage";
 import {
     backendEnvironment,
     isCCMCode,
     CCM_PRESET,
+    materialPreset,
 } from "../../../shared/network/materialChat";
 import { DEFAULT_SIMULATION_STATE, type SimulationState } from "./presentation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -45,6 +49,7 @@ import Questions from "../genetics/layouts/Questions";
 import {
     useCourseChatController,
     type CourseChatController,
+    type PrepareCourseMessage,
 } from "../genetics/components/useCourseChatController";
 import type {
     CourseAnswer,
@@ -58,7 +63,9 @@ import type {
 import type { CourseChatScope } from "../../../shared/auth/courseChatStorage";
 
 type PageContentProps = {
-    prepareMessage?: (text: string) => Promise<string>;
+    prepareMessage?: PrepareCourseMessage;
+    /** Let the AI speak first when a discussion page opens without a chat. */
+    autoStartChat?: boolean;
     data: CoursePageRequest;
     chat: CourseChatController;
     isActive: boolean;
@@ -125,7 +132,8 @@ function PageWithChat({
         chatScope,
         chatTitle,
         props.isActive,
-        props.prepareMessage
+        props.prepareMessage,
+        props.autoStartChat
     );
     return <PageContent {...props} chat={chat} />;
 }
@@ -540,8 +548,14 @@ export default function CoursePlayer({
                                         : undefined
                                 }
                                 chatTitle={`${definition.title} · ${page.secondaryTitle}`}
-                                prepareMessage={(text) =>
+                                autoStartChat={
+                                    !reviewMode &&
+                                    Boolean(materialPreset(definition.code)) &&
+                                    hasMaterialChat(page)
+                                }
+                                prepareMessage={(text, options) =>
                                     prepareMaterialMessage(text, {
+                                        kickoff: options?.kickoff,
                                         definition,
                                         page,
                                         scope: chatScope

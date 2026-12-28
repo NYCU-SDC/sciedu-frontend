@@ -40,7 +40,11 @@ export async function startChat(
             },
         ],
     };
-    queryClient.setQueryData(chatQueryKey(chatID, options.account), optimistic);
+    const queryKey = chatQueryKey(chatID, options.account);
+    // `onCreated` may have started loading the chat while it was still empty.
+    // Drop that read, or its late result would hide the first message.
+    await queryClient.cancelQueries({ queryKey, exact: true });
+    queryClient.setQueryData(queryKey, optimistic);
 
     return { chatID, replyMessageID };
 }

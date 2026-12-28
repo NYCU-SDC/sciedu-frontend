@@ -27,6 +27,8 @@ type Props = {
     onCancelEdit: () => void;
     onSubmitEdit: () => void;
     onRegenerate: (userMessageId: string) => void;
+    /** The hidden opening message this reply answers. Its actions move here. */
+    opening?: { message: MessageView; branchState: MessageBranchState };
 };
 
 function UserMeta({
@@ -73,16 +75,18 @@ function UserMeta({
                     </button>
                 </div>
             ) : null}
-            <button
-                type="button"
-                className={styles.iconbtn}
-                onClick={() => onEdit(message.id)}
-                disabled={actionsDisabled}
-                aria-label="編輯訊息"
-                title="編輯訊息"
-            >
-                <Pencil size={15} strokeWidth={1.6} />
-            </button>
+            {!message.materialContext?.kickoff && (
+                <button
+                    type="button"
+                    className={styles.iconbtn}
+                    onClick={() => onEdit(message.id)}
+                    disabled={actionsDisabled}
+                    aria-label="編輯訊息"
+                    title="編輯訊息"
+                >
+                    <Pencil size={15} strokeWidth={1.6} />
+                </button>
+            )}
             <button
                 type="button"
                 className={styles.iconbtn}
@@ -274,7 +278,7 @@ function AssistantMessage({ message }: Pick<Props, "message">) {
 }
 
 export default function MessageTurn(props: Props) {
-    const { message, isEditing } = props;
+    const { message, isEditing, opening } = props;
 
     if (message.role === "user") {
         return (
@@ -283,7 +287,12 @@ export default function MessageTurn(props: Props) {
                     <UserEditor {...props} />
                 ) : (
                     <div className={styles.userWrap}>
-                        <div className={styles.bubble}>{message.content}</div>
+                        {/* The page sent the opening message, not the student. */}
+                        {!message.materialContext?.kickoff && (
+                            <div className={styles.bubble}>
+                                {message.content}
+                            </div>
+                        )}
                         <UserMeta {...props} />
                     </div>
                 )}
@@ -294,6 +303,9 @@ export default function MessageTurn(props: Props) {
     return (
         <div className={`${styles.row} ${styles.rowBot}`}>
             <AssistantMessage {...props} />
+            {opening && message.status !== "streaming" && (
+                <UserMeta {...props} {...opening} />
+            )}
         </div>
     );
 }

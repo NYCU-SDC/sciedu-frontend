@@ -18,6 +18,8 @@ export function materialPreset(code?: string) {
           ? CCM_PRESET
           : undefined;
 }
+/** Sent for the student when a discussion page opens, so the AI speaks first. */
+export const KICKOFF_TEXT = "開始";
 const MARKER = "[SCIEDU_MATERIAL_CONTEXT_V1]";
 const END = "[/SCIEDU_MATERIAL_CONTEXT_V1]";
 export type MaterialContext = {
@@ -26,6 +28,8 @@ export type MaterialContext = {
         | typeof ARGUMENTATION_PRESET
         | typeof CCM_PRESET
         | typeof LEGACY_CCM_PRESET;
+    /** The page sent this message, not the student. The UI hides its text. */
+    kickoff?: true;
     snapshot: {
         mode?: "practice";
         roundId?: string;
@@ -94,6 +98,7 @@ export function decodeMaterialMessage(
         const s = context?.snapshot;
         if (
             context?.version !== 1 ||
+            (context.kickoff !== undefined && context.kickoff !== true) ||
             !materialPreset(s?.course?.code) ||
             (context.preset !== materialPreset(s?.course?.code) &&
                 !(

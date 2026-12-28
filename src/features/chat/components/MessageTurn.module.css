@@ -43,8 +43,14 @@
 }
 
 .userWrap:hover .userMeta,
-.userWrap:focus-within .userMeta {
+.userWrap:focus-within .userMeta,
+.rowBot:hover .userMeta,
+.rowBot:focus-within .userMeta {
     opacity: 1;
+}
+
+.rowBot .userMeta {
+    margin-top: 0.375rem;
 }
 
 .branch {

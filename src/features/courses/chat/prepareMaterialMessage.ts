@@ -60,6 +60,11 @@ function materialPageInfo(page: CoursePageRequest): MaterialPageInfo | null {
     return null;
 }
 
+/** Whether a message can be prepared for this page. */
+export function hasMaterialChat(page: CoursePageRequest): boolean {
+    return materialPageInfo(page)?.chatEnabled ?? false;
+}
+
 /**
  * Legacy pages must have figure and simulation descriptions; none means the
  * page is misconfigured. v2 pages may save an empty list on purpose.
@@ -71,6 +76,7 @@ function contextTextIdsOf(page: CoursePageRequest): string[] | null {
 }
 
 type Input = {
+    kickoff?: boolean;
     practice?: boolean;
     definition: CourseDefinition;
     page: CoursePageRequest;
@@ -97,6 +103,7 @@ export async function prepareMaterialMessage(
         simulation,
         simulations,
         practice,
+        kickoff,
     } = structuredClone(input);
     if (
         !scope?.account ||
@@ -216,6 +223,7 @@ export async function prepareMaterialMessage(
     const context: MaterialContext = {
         version: 1,
         preset,
+        ...(kickoff ? { kickoff: true as const } : {}),
         snapshot: {
             capturedAt,
             ...(practice

@@ -22,6 +22,9 @@ type Props = {
     onRegenerate: (userMessageId: string) => void;
 };
 
+const isOpening = (message: MessageView) =>
+    message.role === "user" && Boolean(message.materialContext?.kickoff);
+
 export default function Thread({
     messages,
     actionsDisabled,
@@ -62,22 +65,38 @@ export default function Thread({
             }}
         >
             <div className={styles.thread}>
-                {messages.map((message) => (
-                    <MessageTurn
-                        key={message.id}
-                        message={message}
-                        branchState={getBranchState(message.id)}
-                        actionsDisabled={actionsDisabled}
-                        isEditing={editingMessageId === message.id}
-                        editingDraft={editingDraft}
-                        onSwitchBranch={onSwitchBranch}
-                        onEdit={onEdit}
-                        onEditingDraftChange={onEditingDraftChange}
-                        onCancelEdit={onCancelEdit}
-                        onSubmitEdit={onSubmitEdit}
-                        onRegenerate={onRegenerate}
-                    />
-                ))}
+                {messages.map((message, index) => {
+                    // The student never sees the opening message, so its row
+                    // is dropped and its actions go under the reply.
+                    if (isOpening(message) && messages[index + 1]) return null;
+                    const previous = messages[index - 1];
+                    return (
+                        <MessageTurn
+                            key={message.id}
+                            message={message}
+                            branchState={getBranchState(message.id)}
+                            actionsDisabled={actionsDisabled}
+                            isEditing={editingMessageId === message.id}
+                            editingDraft={editingDraft}
+                            onSwitchBranch={onSwitchBranch}
+                            onEdit={onEdit}
+                            onEditingDraftChange={onEditingDraftChange}
+                            onCancelEdit={onCancelEdit}
+                            onSubmitEdit={onSubmitEdit}
+                            onRegenerate={onRegenerate}
+                            opening={
+                                previous && isOpening(previous)
+                                    ? {
+                                          message: previous,
+                                          branchState: getBranchState(
+                                              previous.id
+                                          ),
+                                      }
+                                    : undefined
+                            }
+                        />
+                    );
+                })}
             </div>
         </div>
     );

@@ -2,7 +2,6 @@ import {
     LearningSessionContext,
     type SubmissionState,
 } from "../../experience/LearningSessionContext";
-import { Link } from "react-router";
 import CourseContentModal from "../genetics/components/CourseContentModal";
 import {
     CCM_NOTICE,
@@ -478,13 +477,6 @@ export default function CoursePlayer({
                     </p>
                 </div>
                 <div className={styles.courseWrapper}>
-                    <div className={styles.experienceControls}>
-                        <Link to="/courses">← 返回教材首頁</Link>
-                        {practice && <strong>本機練習，不計正式成績</strong>}
-                        {practice && onRestart && (
-                            <button onClick={onRestart}>重新練習</button>
-                        )}
-                    </div>
                     {storageError && (
                         <p className={styles.storageWarning} role="alert">
                             {storageError}{" "}
@@ -675,8 +667,20 @@ export default function CoursePlayer({
                             />
                         ))}
                     <footer className={styles.copyrightFooter}>
-                        ©{currentYear} Institute of Education, Science Education
-                        division, NYCU. All Rights Reserved
+                        <span>
+                            ©{currentYear} Institute of Education, Science
+                            Education division, NYCU. All Rights Reserved
+                        </span>
+                        {practice && (
+                            <div className={styles.practiceStatus}>
+                                <span>本機練習，不計正式成績</span>
+                                {onRestart && (
+                                    <button type="button" onClick={onRestart}>
+                                        重新練習
+                                    </button>
+                                )}
+                            </div>
+                        )}
                     </footer>
                 </div>
             </div>

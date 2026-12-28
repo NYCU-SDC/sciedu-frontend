@@ -2,6 +2,10 @@ import { LearningSessionContext } from "../../../experience/LearningSessionConte
 import { useContext, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ApiError } from "../../../../shared/utils/api";
+import {
+    CoursePreviewContext,
+    previewAnswer,
+} from "../../player/CoursePreviewContext";
 import { submitAnswer } from "../services/submitAnswer";
 import type {
     CourseAnswers,
@@ -61,6 +65,7 @@ export function useAnswerSubmission({
     onContinue,
 }: Options) {
     const learning = useContext(LearningSessionContext);
+    const preview = useContext(CoursePreviewContext);
     const [validationErrors, setValidationErrors] = useState<
         Record<string, string>
     >({});
@@ -164,11 +169,17 @@ export function useAnswerSubmission({
                         learning?.beforeSubmit(questionId);
                         let response: SubmittedAnswerResponse;
                         try {
-                            response = await submitAnswer(
-                                questionId,
-                                question.type,
-                                answer
-                            );
+                            response = preview
+                                ? previewAnswer(
+                                      questionId,
+                                      question.type,
+                                      answer
+                                  )
+                                : await submitAnswer(
+                                      questionId,
+                                      question.type,
+                                      answer
+                                  );
                         } catch (error) {
                             learning?.rejected(
                                 questionId,
@@ -239,7 +250,8 @@ export function useAnswerSubmission({
                 return;
             }
 
-            toast.success("答案已成功送出", { position: "top-right" });
+            if (!preview)
+                toast.success("答案已成功送出", { position: "top-right" });
             onContinue();
         } finally {
             isSubmittingRef.current = false;

@@ -17,6 +17,7 @@ import CourseInfoModal from "./components/CourseInfoModal";
 import EditorCanvas from "./components/EditorCanvas";
 import EditorHeader from "./components/EditorHeader";
 import IssueDrawer from "./components/IssueDrawer";
+import MaterialPreview from "./components/MaterialPreview";
 import PageList from "./components/PageList";
 import PublishDialog from "./components/PublishDialog";
 import PropertiesPanel from "./components/PropertiesPanel";
@@ -35,6 +36,10 @@ import {
     type CopyInput,
     type CopyResult,
 } from "./services/localCopy";
+import {
+    createPreviewCourse,
+    type PreviewCourse,
+} from "./services/previewCourse";
 import { createRequestKeys } from "./services/requestKeys";
 import { restoreDraft } from "./services/localDraft";
 import { releasePreviews } from "./services/materialImage";
@@ -106,8 +111,12 @@ export default function MaterialEditor({
         openEditor(loaded, account, onSaved)
     );
     const state = useSyncExternalStore(store.subscribe, store.getState);
-    // "publish" also explains that these issues stop publishing.
-    const [issuesOpen, setIssuesOpen] = useState<boolean | "publish">(false);
+    // Naming an action also explains that these issues prevent it.
+    const [issuesOpen, setIssuesOpen] = useState<boolean | "發布" | "預覽">(
+        false
+    );
+    const [preview, setPreview] = useState<PreviewCourse | null>(null);
+    const previewing = preview !== null;
     const [publishOpen, setPublishOpen] = useState(false);
     const [infoOpen, setInfoOpen] = useState(false);
     // The answer reference whose question picker is open.
@@ -139,7 +148,8 @@ export default function MaterialEditor({
     // The toast lives as long as the undo step, so 「復原」 always works. Each
     // step needs its own toast: sonner dismisses late and would hit a reused ID.
     useEffect(() => {
-        if (!undo) return;
+        // Hidden during a preview, where it would cover the student's buttons.
+        if (!undo || previewing) return;
         const id = toast(undo.message, {
             duration: 6000,
             position: "bottom-center",
@@ -154,7 +164,7 @@ export default function MaterialEditor({
         return () => {
             toast.dismiss(id);
         };
-    }, [undo, store]);
+    }, [undo, store, previewing]);
 
     useEffect(() => () => releasePreviews(store), [store]);
 
@@ -246,8 +256,17 @@ export default function MaterialEditor({
         }
     };
 
+    const startPreview = () => {
+        try {
+            setPreview(createPreviewCourse(store.getState()));
+        } catch {
+            // A broken reference; the issue list says which one.
+            setIssuesOpen("預覽");
+        }
+    };
+
     const startPublishing = () => {
-        if (issues.length > 0) setIssuesOpen("publish");
+        if (issues.length > 0) setIssuesOpen("發布");
         else setPublishOpen(true);
     };
 
@@ -266,6 +285,7 @@ export default function MaterialEditor({
                 <EditorHeader
                     onBack={onBack}
                     onOpenInfo={() => setInfoOpen(true)}
+                    onPreview={startPreview}
                     onPublish={startPublishing}
                 />
                 <SaveAlerts
@@ -354,7 +374,9 @@ export default function MaterialEditor({
             </div>
             <IssueDrawer
                 opened={issuesOpen !== false}
-                publishing={issuesOpen === "publish"}
+                blocked={
+                    typeof issuesOpen === "string" ? issuesOpen : undefined
+                }
                 onClose={() => setIssuesOpen(false)}
                 onOpenInfo={() => setInfoOpen(true)}
             />
@@ -376,6 +398,13 @@ export default function MaterialEditor({
                         queue.discard();
                         onReload?.(latest);
                     }}
+                />
+            )}
+            {preview && (
+                <MaterialPreview
+                    course={preview}
+                    startIndex={page ? document.pages.indexOf(page) : 0}
+                    onClose={() => setPreview(null)}
                 />
             )}
             {publishOpen && (

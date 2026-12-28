@@ -1,6 +1,6 @@
 import ReactMarkdown from "react-markdown";
 import { Button, Skeleton } from "@radix-ui/themes";
-import { useMemo, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import CCMSimulation from "../../player/CCMSimulation";
 import Simulation from "../../player/Simulation";
@@ -8,6 +8,7 @@ import type {
     CCMSimulationStates,
     SimulationState,
 } from "../../player/presentation";
+import { CoursePreviewContext } from "../../player/CoursePreviewContext";
 import { answerText, type AnswerRow } from "../../player/answerReferences";
 import type {
     DocumentPage,
@@ -86,8 +87,11 @@ function DocumentImages({
 }) {
     const [failed, setFailed] = useState<Record<string, boolean>>({});
     const [expanded, setExpanded] = useState<ImageItem | null>(null);
+    const preview = useContext(CoursePreviewContext);
     const srcOf = (image: ImageItem) =>
-        `${BASE_URL}/api/content/media/${image.mediaId}`;
+        preview
+            ? preview.mediaUrl(image.mediaId)
+            : `${BASE_URL}/api/content/media/${image.mediaId}`;
     const altOf = (image: ImageItem, index: number) =>
         image.alt || `教材圖片 ${startIndex + index + 1}`;
 

@@ -14,6 +14,8 @@ Background: `docs/experiment-termination/README.md` (Chinese).
 | `/admin/experiments/new`                | `pages/CreateExperimentPage.tsx` | Multi-step form: basic settings → courses → participants |
 | `/admin/experiments/:experimentId`      | `pages/ExperimentDetailPage.tsx` | Summary, course/participant tables, add/remove, archive  |
 | `/admin/experiments/:experimentId/edit` | `pages/CreateExperimentPage.tsx` | Same form in edit mode                                   |
+| `/admin/courses`                        | `pages/CourseListPage.tsx`       | Course search, status filter, pagination, create         |
+| `/admin/courses/:courseId/edit`         | `pages/CourseEditorPage.tsx`     | Editor entry: editable, blocked and error screens        |
 
 Layout pieces: `AdminLayout`, `AdminSidebar`, `AdminPageHeader`,
 `AdminPageState` (loading/error/empty).
@@ -22,8 +24,10 @@ Layout pieces: `AdminLayout`, `AdminSidebar`, `AdminPageHeader`,
 
 - All API calls are in `services/adminRepository.ts` (`/api/users/me`,
   `/api/experiments[...]`, `/status`, `/courses`, `/participants`,
-  `/api/courses`, `/api/users`). Add new calls there, never in pages.
-- Query keys start with `["admin", "experiments", ...]` (detail:
+  `/api/courses`, `/api/users`), except course management, which is in
+  `services/courseRepository.ts`. Add new calls there, never in pages.
+- Course management query keys start with `["admin", "courses", ...]`.
+- Experiment query keys start with `["admin", "experiments", ...]` (detail:
   `["admin", "experiments", id, "detail"]`). New mutations that can change
   a student's current experiment (status, schedule, participants, courses)
   should invalidate the admin keys **and** `["student", "current-experiment"]`.

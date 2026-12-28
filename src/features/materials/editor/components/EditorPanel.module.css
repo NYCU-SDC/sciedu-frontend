@@ -1,0 +1,249 @@
+/* Shared by every view of the properties panel. */
+
+.panel {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+/* Read-only courses wrap the controls in a disabled fieldset. */
+.controls {
+    display: contents;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.controls:disabled label {
+    cursor: not-allowed;
+}
+
+/* Read-only content must stay readable, not just look disabled. */
+.controls:disabled input,
+.controls:disabled textarea {
+    color: var(--color-neutral-600);
+    opacity: 1;
+}
+
+.heading h2 {
+    margin: 0;
+    font-size: 1.125rem;
+}
+
+.heading span {
+    font-size: 0.75rem;
+    color: var(--color-neutral-500);
+}
+
+.back {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 0.25rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--mantine-primary-color-filled);
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.back:hover {
+    text-decoration: underline;
+}
+
+.back svg,
+.info svg,
+.message svg {
+    width: 0.9375rem;
+    height: 0.9375rem;
+    flex: none;
+}
+
+.section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+    padding-top: 0.875rem;
+    border-top: 0.0625rem solid var(--color-neutral-200);
+}
+
+.section h3 {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin: 0;
+    font-size: 0.875rem;
+}
+
+.section h3 .count {
+    margin-left: auto;
+    font-size: 0.75rem;
+    font-weight: 400;
+    color: var(--color-neutral-500);
+}
+
+.label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin-bottom: 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--color-neutral-600);
+}
+
+.required {
+    color: var(--color-red-700);
+}
+
+.info {
+    display: inline-flex;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    color: var(--color-neutral-500);
+    cursor: pointer;
+}
+
+.info:hover,
+.info:focus-visible {
+    color: var(--mantine-primary-color-filled);
+}
+
+.hint {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.6;
+    color: var(--color-neutral-500);
+}
+
+.message {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.25rem;
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    color: var(--color-red-700);
+}
+
+.message svg {
+    margin-top: 0.125rem;
+}
+
+.row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+}
+
+.list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.item {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem 0.375rem;
+    border: 0.0625rem solid var(--color-neutral-200);
+    border-radius: 0.5rem;
+}
+
+.item[data-active] {
+    border-color: var(--mantine-primary-color-filled);
+    background: var(--mantine-color-brandTeal-0);
+}
+
+.item[data-error] {
+    border-color: var(--color-red-700);
+}
+
+.itemSelect {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 0.25rem;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 0.8125rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.kind {
+    flex: none;
+}
+
+.itemSelect > span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.itemStacked {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0.5rem;
+}
+
+.itemHead {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.75rem;
+    color: var(--color-neutral-600);
+}
+
+.itemHead > span {
+    flex: 1;
+    min-width: 0;
+}
+
+.optionRow {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.375rem;
+}
+
+.optionRow > :first-child {
+    flex: 1;
+}
+
+.disclosure {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 0.875rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.disclosure svg {
+    width: 1rem;
+    height: 1rem;
+    transition: transform 0.15s;
+}
+
+.disclosure[aria-expanded="true"] svg {
+    transform: rotate(90deg);
+}

@@ -1,0 +1,71 @@
+.drawer {
+    box-shadow: -0.625rem 0 1.875rem rgb(0 0 0 / 12%);
+    color: var(--color-brand-teal-dark);
+}
+
+.title {
+    font-size: 1.125rem;
+    font-weight: 700;
+}
+
+.hint {
+    margin: 0 0 0.75rem;
+    font-size: 0.75rem;
+    color: var(--color-neutral-500);
+}
+
+.group h3 {
+    margin: 0.75rem 0 0.375rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+
+.group ul {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.group button {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    width: 100%;
+    padding: 0.5rem 0.625rem;
+    border: 0.0625rem solid var(--color-neutral-200);
+    border-radius: 0.5rem;
+    background: white;
+    color: inherit;
+    font: inherit;
+    font-size: 0.875rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.group button:hover,
+.group button:focus-visible {
+    border-color: var(--mantine-primary-color-filled);
+}
+
+.message {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.375rem;
+}
+
+.place {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+    font-size: 0.6875rem;
+    color: var(--color-neutral-500);
+}
+
+.place svg {
+    width: 0.75rem;
+    height: 0.75rem;
+}

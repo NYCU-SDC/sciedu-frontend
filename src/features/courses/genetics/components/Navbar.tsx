@@ -1,7 +1,9 @@
+import { useContext } from "react";
 import type { JSX } from "react/jsx-runtime";
 import { ArrowLeft, LockKeyhole } from "lucide-react";
 import { Link } from "react-router";
 import type { CourseNavigation } from "../types/types";
+import { CoursePreviewContext } from "../../player/CoursePreviewContext";
 import styles from "./Navbar.module.css";
 
 type Props = {
@@ -15,10 +17,20 @@ type Props = {
 };
 
 function ReturnLink() {
-    return (
-        <Link to="/courses" className={styles.returnLink}>
+    const preview = useContext(CoursePreviewContext);
+    const content = (
+        <>
             <ArrowLeft size={13} aria-hidden="true" />
             返回教材首頁
+        </>
+    );
+    // An author previewing sees it like students do, but it would leave the
+    // editor.
+    return preview ? (
+        <span className={styles.returnLink}>{content}</span>
+    ) : (
+        <Link to="/courses" className={styles.returnLink}>
+            {content}
         </Link>
     );
 }

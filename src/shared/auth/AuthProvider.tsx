@@ -9,6 +9,7 @@ import { ApiError } from "../utils/api";
 import { AuthContext } from "./AuthContext";
 import { clearPlayerSessions } from "../../features/courses/player/playerSession";
 import { clearCourseChatStorage } from "./courseChatStorage";
+import { clearMaterialDrafts } from "./materialDraftStorage";
 import { loginReturnTo } from "./loginReturnTo";
 import {
     clearCourseAttemptStorage,
@@ -69,7 +70,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         window.addEventListener("storage", onLogout);
         return () => window.removeEventListener("storage", onLogout);
     }, [clearRefreshTimer, queryClient, navigate]);
-    const logout = useCallback(async () => {
+    const endSession = useCallback(async () => {
         setEndingSession(true);
         clearCourseAttemptStorage();
         clearRefreshTimer();
@@ -88,12 +89,19 @@ export function AuthProvider({ children }: AuthProviderProps) {
         navigate("/login");
     }, [clearRefreshTimer, navigate, posthog, queryClient]);
 
+    const logout = useCallback(async () => {
+        clearMaterialDrafts();
+        await endSession();
+    }, [endSession]);
+
     const refreshMutation = useMutation<SessionResponse, Error, void>({
         mutationFn: refreshAuthToken,
         onSuccess: (session) => {
             queryClient.setQueryData(["auth", "session"], session);
         },
-        onError: logout,
+        // Losing the connection can end the session too. Material drafts stay in
+        // this browser then: only the same account can restore them.
+        onError: endSession,
     });
 
     // Keep a ref so scheduleRefresh can access the latest mutation without

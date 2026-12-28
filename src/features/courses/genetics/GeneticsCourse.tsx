@@ -16,6 +16,7 @@ import { SectionTitles } from "../../../assets/NavbarContent";
 import { useAuth } from "../../../shared/auth";
 import { getAttemptSessionId } from "../../../shared/auth/courseAttemptStorage";
 import { CourseStatus, type CourseCompletion } from "../player/CoursePlayer";
+import { COURSE_NAVIGATION } from "./services/courseNavigation";
 import { coursePageRequests } from "./assets/courseResource";
 import {
     fetchCourseDefinition,
@@ -30,10 +31,6 @@ import { answerResultQueryOptions } from "./services/answerResultQueryOptions";
 import { useAttemptExperiment } from "./services/useAttemptExperiment";
 import type { CourseDefinition, CourseReviews } from "./types/types";
 
-const navigation = {
-    variant: "stepper",
-    mainTitle: "生物科學推理學習",
-} as const;
 const legacy: CourseDefinition = {
     id: "genetics",
     code: "genetics",
@@ -70,7 +67,7 @@ export default function GeneticsCourse() {
             ));
     const remote = useQuery({
         queryKey: ["course-definition", session?.email, experimentId, courseId],
-        queryFn: () => fetchCourseDefinition(courseId, navigation),
+        queryFn: () => fetchCourseDefinition(courseId, COURSE_NAVIGATION),
         enabled: Boolean(isCourseUuid(courseId) && eligible),
     });
     const attempt = reviewMode

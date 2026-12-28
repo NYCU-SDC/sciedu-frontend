@@ -1,14 +1,19 @@
-import { Alert, Button, Card, Group, Title } from "@mantine/core";
-import { useQuery } from "@tanstack/react-query";
+import { useContext, useState } from "react";
+import { Button, Card, Group, Title } from "@mantine/core";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router";
 
+import { AuthContext } from "../../../shared/auth";
 import { useDocumentTitle } from "../../../shared/hooks";
 import { ApiError } from "../../../shared/utils/api";
-import { blockedReasonMessages, editorErrorMessages } from "../courseLabels";
+import MaterialEditor from "../../materials/editor/MaterialEditor";
+import { loadEditorDocument } from "../../materials/editor/services/editorRepository";
+import type { EditorDocument } from "../../materials/types";
+import { editorErrorMessages } from "../courseLabels";
+import { isAdminDemoMode } from "../services/adminRepository";
 import AdminLayout from "../components/AdminLayout";
 import AdminPage from "../components/AdminPage";
 import AdminPageHeader from "../components/AdminPageHeader";
-import { fetchEditorDocument } from "../services/courseRepository";
 
 import styles from "./ExperimentAdmin.module.css";
 import courseStyles from "./CourseAdmin.module.css";
@@ -19,17 +24,41 @@ function editorErrorMessage(error: unknown): string {
     return "教材載入失敗，請稍後再試。";
 }
 
-/** Entry point to the material editor: decides from editor GET whether editing is allowed. */
+/** Entry point to the material editor: loads the document or explains why it cannot open. */
 export default function CourseEditorPage() {
     const { courseId = "" } = useParams<{ courseId: string }>();
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
+    // The admin demo runs without AuthProvider.
+    const account =
+        useContext(AuthContext)?.session?.email ??
+        (isAdminDemoMode ? "demo" : undefined);
+    const [reloads, setReloads] = useState(0);
+    const queryKey = ["admin", "courses", courseId, "editor"];
     const editorQuery = useQuery({
-        queryKey: ["admin", "courses", courseId, "editor"],
-        queryFn: () => fetchEditorDocument(courseId),
+        queryKey,
+        queryFn: () => loadEditorDocument(courseId),
         retry: false,
+        // The editor owns the document while it is open and must start from the
+        // server's copy each time, so never refetch under it or reuse a cache.
+        staleTime: Infinity,
+        gcTime: 0,
     });
     const doc = editorQuery.data;
     useDocumentTitle(doc ? `編輯教材：${doc.title}` : "編輯教材");
+
+    // Not this page's own query: a refetch could replace the open editor.
+    const refreshLists = () =>
+        void queryClient.invalidateQueries({
+            queryKey: ["admin", "courses"],
+            predicate: ({ queryKey }) => !queryKey.includes("editor"),
+        });
+
+    // The conflict dialog already fetched this version, so no second GET.
+    const reload = (latest: EditorDocument) => {
+        queryClient.setQueryData(queryKey, latest);
+        setReloads((count) => count + 1);
+    };
 
     const backToList = (
         <Button variant="default" onClick={() => navigate("/admin/courses")}>
@@ -64,41 +93,17 @@ export default function CourseEditorPage() {
                 </Group>
             </div>
         );
-    } else if (!doc!.editable) {
-        body = (
-            <div className={courseStyles.editorState}>
-                <Title order={2}>{doc!.title}</Title>
-                <p role="status">
-                    {doc!.editBlockedReason
-                        ? blockedReasonMessages[doc!.editBlockedReason]
-                        : "這份教材目前不能編輯。"}
-                </p>
-                <Group gap="sm">
-                    {backToList}
-                    <Button disabled title="複製功能即將開放（SCIEDU-159）">
-                        複製成新草稿
-                    </Button>
-                </Group>
-            </div>
-        );
     } else {
-        body = (
-            <div className={courseStyles.editorState}>
-                <Title order={2}>{doc!.title}</Title>
-                <p>
-                    代碼 {doc!.code}・版本 {doc!.revision}・共{" "}
-                    {doc!.pages.length} 頁
-                </p>
-                {doc!.warnings?.map((warning) => (
-                    <Alert key={warning.code} color="yellow" mb="sm">
-                        {warning.message}
-                    </Alert>
-                ))}
-                <p role="status">
-                    教材編輯器開發中，之後會在這裡編輯頁面內容。
-                </p>
-                <Group gap="sm">{backToList}</Group>
-            </div>
+        return (
+            <MaterialEditor
+                key={`${courseId}:${reloads}`}
+                document={editorQuery.data}
+                account={account}
+                onBack={() => navigate("/admin/courses")}
+                onSaved={refreshLists}
+                onReload={reload}
+                onOpenCourse={(id) => navigate(`/admin/courses/${id}/edit`)}
+            />
         );
     }
 

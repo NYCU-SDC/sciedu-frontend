@@ -143,16 +143,35 @@
     text-align: center;
 }
 
-/* Hidden until needed, but always there for the selected page and keyboards. */
+/* Collapsed until needed, so the title has the whole row. Not display: none:
+   while focus moves from the page to its buttons neither has it, and a button
+   hidden at that moment cannot receive it. A mouse click also leaves focus
+   behind, so only keyboard focus counts. */
 .actions {
-    display: none;
+    display: flex;
     flex: none;
+    width: 0;
+    margin-left: -0.25rem;
+    overflow: hidden;
+    opacity: 0;
 }
 
 .page:hover .actions,
-.page:focus-within .actions,
-.page[data-active] .actions {
-    display: flex;
+.page:has(:focus-visible) .actions {
+    width: auto;
+    margin-left: 0;
+    overflow: visible;
+    opacity: 1;
+}
+
+/* Touch has no hover: selecting a page is what shows its buttons. */
+@media (hover: none) {
+    .page[data-active] .actions {
+        width: auto;
+        margin-left: 0;
+        overflow: visible;
+        opacity: 1;
+    }
 }
 
 .add {

@@ -199,7 +199,7 @@ describe("copy-on-write content", () => {
         expect(pages()[0].blocks[0].resourceId).toBe(local);
         expect(store.getState().document).not.toBe(before);
 
-        store.startSaving([local]);
+        store.startSaving([local], 0);
         run((state) => commands.setText(state, at, "儲存中又改"));
         expect(pages()[0].blocks[0].resourceId).not.toBe(local);
         expect(store.getState().texts[local]).toBe("新內容");
@@ -300,7 +300,7 @@ describe("undo and IDs", () => {
             pages: [deleted],
         });
         run((state) => commands.deletePage(state, deleted.id));
-        store.startSaving([]);
+        store.startSaving([], 0);
         store.finishSaving(store.getState().document, 2);
         store.undo();
 
@@ -319,7 +319,7 @@ describe("undo and IDs", () => {
         const deleted = pages()[0].id;
         run((state) => commands.deletePage(state, deleted));
         const sent = store.getState().document;
-        store.startSaving([]);
+        store.startSaving([], 0);
         store.undo();
         expect(pages()[0].id).toBe(deleted);
         store.finishSaving(sent, 2);

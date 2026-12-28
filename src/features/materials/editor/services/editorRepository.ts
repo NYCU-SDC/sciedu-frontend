@@ -11,6 +11,9 @@ import type { EditorQuestion } from "../state/editorState";
 
 type Created = { id: string };
 
+/** A request that hangs would block the save queue for good. */
+const timeout = () => AbortSignal.timeout(60_000);
+
 // The DEV check lets production builds drop the demo module entirely.
 const loadDemo = () =>
     import.meta.env.DEV && isAdminDemoMode
@@ -45,21 +48,32 @@ export async function createText(
     return api<Created>("/api/content/text", {
         method: "POST",
         idempotencyKey,
+        signal: timeout(),
         body: JSON.stringify({ content }),
     });
 }
 
-/** POST /api/questions */
+/** POST /api/questions. Options only exist when copying a choice question. */
 export async function createQuestion(
-    { type, content }: EditorQuestion,
+    { type, content, options }: EditorQuestion,
     idempotencyKey: string
 ): Promise<Created> {
     const demo = await loadDemo();
-    if (demo) return demo.createQuestion({ type, content });
+    if (demo) return demo.createQuestion({ type, content, options });
     return api<Created>("/api/questions", {
         method: "POST",
         idempotencyKey,
-        body: JSON.stringify({ type, content }),
+        signal: timeout(),
+        body: JSON.stringify({
+            type,
+            content,
+            ...(options && {
+                options: options.map(({ label, content }) => ({
+                    label,
+                    content,
+                })),
+            }),
+        }),
     });
 }
 
@@ -91,6 +105,7 @@ export async function saveEditorDocument(
     return api<EditorDocument>(`/api/courses/${courseId}/editor`, {
         method: "PUT",
         idempotencyKey,
+        signal: timeout(),
         body: JSON.stringify(request),
     });
 }

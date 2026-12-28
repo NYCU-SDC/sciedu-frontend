@@ -22,8 +22,11 @@ import {
 } from "vitest";
 import { theme } from "../../../mantineTheme";
 import type { EditorDocument } from "../types";
+import { ApiError } from "../../../shared/utils/api";
 import MaterialEditor from "./MaterialEditor";
+import { createLocalCopy } from "./services/localCopy";
 import {
+    loadEditorDocument,
     saveEditorDocument,
     uploadMaterialImage,
 } from "./services/editorRepository";
@@ -37,18 +40,23 @@ vi.mock("./services/editorRepository", () => ({
     saveEditorDocument: vi.fn(),
 }));
 
+vi.mock("./services/localCopy", () => ({ createLocalCopy: vi.fn() }));
+
+const matchMedia = (query: string) =>
+    ({
+        matches: false,
+        media: query,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+    }) as unknown as MediaQueryList;
+
 beforeAll(() => {
     Object.defineProperty(window, "matchMedia", {
         writable: true,
-        value: vi.fn().mockImplementation((query: string) => ({
-            matches: false,
-            media: query,
-            addListener: vi.fn(),
-            removeListener: vi.fn(),
-            addEventListener: vi.fn(),
-            removeEventListener: vi.fn(),
-            dispatchEvent: vi.fn(),
-        })),
+        value: vi.fn(),
     });
     window.HTMLElement.prototype.scrollIntoView = vi.fn();
     // Missing in jsdom; Mantine's autosize textarea listens to it.
@@ -61,11 +69,17 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    localStorage.clear();
+    vi.mocked(window.matchMedia).mockImplementation(matchMedia);
+    vi.mocked(saveEditorDocument).mockRejectedValue(new TypeError("net"));
 });
 afterEach(cleanup);
 
-function open(document: EditorDocument = exampleDocument()) {
+const onReload = vi.fn();
+const onOpenCourse = vi.fn();
+
+function open(document: EditorDocument = exampleDocument(), account?: string) {
     const router = createMemoryRouter(
         [
             {
@@ -73,6 +87,9 @@ function open(document: EditorDocument = exampleDocument()) {
                 element: (
                     <MaterialEditor
                         document={document}
+                        account={account}
+                        onReload={onReload}
+                        onOpenCourse={onOpenCourse}
                         onBack={() => void router.navigate("/list")}
                     />
                 ),
@@ -83,8 +100,8 @@ function open(document: EditorDocument = exampleDocument()) {
     );
     render(
         <MantineProvider theme={theme} env="test">
-            <RouterProvider router={router} />
             <Toaster />
+            <RouterProvider router={router} />
         </MantineProvider>
     );
 }
@@ -628,53 +645,141 @@ describe("saving and leaving", () => {
             target: { value },
         });
 
-    it("saves on request and reports it", async () => {
+    it("saves by itself and reports it", async () => {
         const document = exampleDocument();
         vi.mocked(saveEditorDocument).mockResolvedValue({
             ...document,
             revision: 2,
         });
         open(document);
-        expect(button("儲存")).toHaveProperty("disabled", true);
         rename("新標題");
-        fireEvent.click(button("儲存"));
-        expect(await screen.findByText("已儲存至伺服器")).toBeTruthy();
+        expect(screen.getByText("有未儲存的變更")).toBeTruthy();
+        expect(
+            await screen.findByText("已儲存至伺服器", {}, { timeout: 2000 })
+        ).toBeTruthy();
         const [, request] = vi.mocked(saveEditorDocument).mock.calls[0];
         expect(request.expectedRevision).toBe(1);
         expect(request.document.pages[0].title).toBe("新標題");
     });
 
-    it("opens the issue list instead of sending an invalid document", async () => {
-        open();
-        rename("");
-        fireEvent.click(button("儲存"));
-        expect(
-            await screen.findByRole("dialog", { name: "問題清單" })
-        ).toBeTruthy();
-        expect(saveEditorDocument).not.toHaveBeenCalled();
-    });
-
-    it("holds a published course to the publish rules", async () => {
+    it("holds a published course to the publish rules", () => {
         open(exampleDocument("general", { status: "PUBLISHED" }));
         fireEvent.click(button("新增頁面"));
-        fireEvent.click(button("儲存"));
-        const drawer = await screen.findByRole("dialog", { name: "問題清單" });
-        expect(within(drawer).getByText("這頁還沒有內容")).toBeTruthy();
-        expect(saveEditorDocument).not.toHaveBeenCalled();
+        expect(screen.getByText("有 1 個問題，修正後才會儲存")).toBeTruthy();
     });
 
-    it("keeps the content and explains a failed save", async () => {
-        vi.mocked(saveEditorDocument).mockRejectedValue(new TypeError("net"));
+    it("explains a refused save and tries again on request", async () => {
+        vi.mocked(saveEditorDocument).mockRejectedValue(
+            new ApiError("頁面版型不符合規則", 422)
+        );
         open();
         rename("新標題");
-        fireEvent.click(button("儲存"));
-        expect((await screen.findByRole("alert")).textContent).toContain(
-            "內容還保留在這個畫面"
+        const alert = await screen.findByRole("alert", {}, { timeout: 2000 });
+        expect(alert.textContent).toContain("頁面版型不符合規則");
+        fireEvent.click(within(alert).getByRole("button", { name: "重試" }));
+        await waitFor(() =>
+            expect(saveEditorDocument).toHaveBeenCalledTimes(2)
         );
+    });
+
+    it("saves on the way out and leaves by itself", async () => {
+        const document = exampleDocument();
+        vi.mocked(saveEditorDocument).mockResolvedValue({
+            ...document,
+            revision: 2,
+        });
+        open(document);
+        rename("新標題");
+        fireEvent.click(button("返回教材列表"));
+        expect(await screen.findByText("列表")).toBeTruthy();
+        expect(saveEditorDocument).toHaveBeenCalledTimes(1);
+    });
+
+    it("restores unsaved content for the same account", async () => {
+        open(exampleDocument(), "author@example.test");
+        rename("沒存到");
+        fireEvent.click(button("返回教材列表"));
+        const dialog = await screen.findByRole("dialog", {
+            name: "離開編輯器？",
+        });
+        expect(dialog.textContent).toContain("變更會留在這台電腦");
+        fireEvent.click(
+            within(dialog).getByRole("button", { name: "直接離開" })
+        );
+        expect(await screen.findByText("列表")).toBeTruthy();
+        cleanup();
+        open(exampleDocument(), "author@example.test");
         expect(screen.getByLabelText<HTMLInputElement>("頁面標題").value).toBe(
-            "新標題"
+            "沒存到"
         );
-        expect(button("儲存")).toHaveProperty("disabled", false);
+        expect(await screen.findByText(/已還原這台電腦/)).toBeTruthy();
+    });
+
+    describe("conflict", () => {
+        const latest = exampleDocument("general", {
+            revision: 7,
+            title: "對方改的名稱",
+        });
+        const conflict = async () => {
+            vi.mocked(saveEditorDocument).mockRejectedValue(
+                new ApiError("x", 409, {
+                    type: "urn:sciedu:problem:REVISION_CONFLICT",
+                })
+            );
+            vi.mocked(loadEditorDocument).mockResolvedValue(latest);
+            open();
+            rename("我的標題");
+            return screen.findByRole(
+                "dialog",
+                { name: "教材已被其他人修改" },
+                { timeout: 2000 }
+            );
+        };
+
+        it("shows both versions and asks before dropping the local one", async () => {
+            const dialog = within(await conflict());
+            expect(await dialog.findByText("對方改的名稱")).toBeTruthy();
+            expect(dialog.getAllByText("我的標題").length).toBeGreaterThan(0);
+            fireEvent.click(
+                dialog.getByRole("button", { name: "載入最新版本" })
+            );
+            expect(onReload).not.toHaveBeenCalled();
+            fireEvent.click(
+                dialog.getByRole("button", { name: "刪除我的變更" })
+            );
+            expect(onReload).toHaveBeenCalledWith(latest);
+        });
+
+        it("saves the local version as a copy", async () => {
+            vi.mocked(createLocalCopy).mockReturnValue(async () => ({
+                courseId: "new-course",
+                warnings: [],
+            }));
+            const dialog = within(await conflict());
+            fireEvent.click(
+                dialog.getByRole("button", { name: "把我的版本另存副本" })
+            );
+            fireEvent.click(
+                await screen.findByRole("button", { name: "建立副本並開啟" })
+            );
+            await waitFor(() =>
+                expect(onOpenCourse).toHaveBeenCalledWith("new-course")
+            );
+        });
+
+        it("can be put off and opened again", async () => {
+            const dialog = within(await conflict());
+            fireEvent.click(dialog.getByRole("button", { name: "稍後決定" }));
+            await waitFor(() =>
+                expect(screen.queryByRole("dialog")).toBeNull()
+            );
+            fireEvent.click(button("比較並處理"));
+            expect(
+                await screen.findByRole("dialog", {
+                    name: "教材已被其他人修改",
+                })
+            ).toBeTruthy();
+        });
     });
 
     it("leaves freely when nothing changed", async () => {
@@ -717,7 +822,6 @@ describe("read-only course", () => {
         expect(screen.getByText(/已在正式實驗中使用/)).toBeTruthy();
         expect(button("複製成新草稿")).toHaveProperty("disabled", true);
         expect(screen.queryByRole("button", { name: "新增頁面" })).toBeNull();
-        expect(screen.queryByRole("button", { name: "儲存" })).toBeNull();
         expect(
             screen.queryByRole("button", { name: "刪除第 1 頁" })
         ).toBeNull();

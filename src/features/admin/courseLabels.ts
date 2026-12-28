@@ -28,17 +28,14 @@ export const blockedReasonMessages: Record<EditBlockedReason, string> = {
         "無法確認這份舊教材是否已被正式使用，為了保護研究資料，不能直接編輯。",
 };
 
-const PROBLEM = "urn:sciedu:problem:";
-const RETRY_TYPES = new Set([
-    `${PROBLEM}IDEMPOTENCY_KEY_REUSED`,
-    `${PROBLEM}REQUEST_IN_PROGRESS`,
-]);
-
-/** A 409 that is not about the idempotency key means the code is taken. */
+/**
+ * True when the course code is taken. That 409 has no SciEdu problem type;
+ * every other 409 (revision, idempotency key, editability) has one.
+ */
 export function isCodeConflict(error: unknown): boolean {
     return (
         error instanceof ApiError &&
         error.status === 409 &&
-        !RETRY_TYPES.has(error.type)
+        !error.type.startsWith("urn:sciedu:problem:")
     );
 }

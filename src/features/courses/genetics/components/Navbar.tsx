@@ -1,5 +1,6 @@
 import type { JSX } from "react/jsx-runtime";
-import { LockKeyhole } from "lucide-react";
+import { ArrowLeft, LockKeyhole } from "lucide-react";
+import { Link } from "react-router";
 import type { CourseNavigation } from "../types/types";
 import styles from "./Navbar.module.css";
 
@@ -12,6 +13,15 @@ type Props = {
     navigation: CourseNavigation;
     stepLabels: string[];
 };
+
+function ReturnLink() {
+    return (
+        <Link to="/courses" className={styles.returnLink}>
+            <ArrowLeft size={13} aria-hidden="true" />
+            返回教材首頁
+        </Link>
+    );
+}
 
 export default function Navbar({
     activeTitles,
@@ -29,6 +39,7 @@ export default function Navbar({
                 aria-label="教材進度"
             >
                 <div className={styles.stepperBrand}>
+                    <ReturnLink />
                     <strong>{navigation.mainTitle}</strong>
                     <span>{secondaryTitle}</span>
                 </div>
@@ -66,7 +77,8 @@ export default function Navbar({
         <nav className={styles.courseNavbar} aria-label="教材進度">
             <div className={styles.navbarContainer}>
                 <div className={styles.brandSection}>
-                    {navigation.mainTitle}
+                    <ReturnLink />
+                    <span>{navigation.mainTitle}</span>
                 </div>
                 <div className={styles.contentSection}>
                     <div className={styles.mainNavLinks}>

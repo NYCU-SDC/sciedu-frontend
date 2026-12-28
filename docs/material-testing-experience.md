@@ -99,3 +99,8 @@ python3 tools/experience/serve.py
 調整後：[教材首頁桌面](material-testing-evidence/navigation-courses-desktop.png)、[窄螢幕](material-testing-evidence/navigation-courses-mobile.png)、[教材閱讀](material-testing-evidence/navigation-player-desktop.png)、[Summary 桌面](material-testing-evidence/navigation-summary-desktop.png)、[Summary 窄螢幕 navbar](material-testing-evidence/navigation-summary-mobile.png)、[聊天桌面](material-testing-evidence/navigation-chat-desktop.png)、[聊天窄螢幕](material-testing-evidence/navigation-chat-mobile.png)。
 
 [本次導覽網路紀錄與尺寸核對](material-testing-evidence/navigation-network.json)。上述皆為本機 fixture，尚未宣稱國網實際資料流程已通過。
+
+## 2026-12-29：教材頁首整併
+
+- 教材播放器移除最上方的獨立控制列。「返回教材首頁」移到導覽列的教材名稱上方（圓圈步驟與綠色橫條兩種導覽列皆同）；「本機練習，不計正式成績」與「重新練習」移到頁尾右側，僅練習模式顯示。
+- 重新練習的確認流程與重置範圍不變。

@@ -15,6 +15,11 @@ import {
 } from "./answerReferences";
 import { documentSimulationId } from "./documentPage";
 import {
+    CoursePreviewContext,
+    PREVIEW_EXPERIMENT_ID,
+} from "./CoursePreviewContext";
+import { usePreviewChat } from "./usePreviewChat";
+import {
     hasMaterialChat,
     prepareMaterialMessage,
 } from "../chat/prepareMaterialMessage";
@@ -25,7 +30,7 @@ import {
     materialPreset,
 } from "../../../shared/network/materialChat";
 import { DEFAULT_SIMULATION_STATE, type SimulationState } from "./presentation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { usePostHog } from "@posthog/react";
 import { useNavigate } from "react-router";
@@ -94,6 +99,7 @@ function CoursePage({
     chatScope?: CourseChatScope;
     chatTitle: string;
 }) {
+    const preview = useContext(CoursePreviewContext);
     const { request } = props.data;
     const noChat =
         (request.type === "material" &&
@@ -107,6 +113,12 @@ function CoursePage({
         >
             {noChat ? (
                 <PageContent {...props} isActive={isActive} />
+            ) : preview ? (
+                <PageWithPreviewChat
+                    {...props}
+                    isActive={isActive}
+                    chatTitle={chatTitle}
+                />
             ) : (
                 <PageWithChat
                     {...props}
@@ -134,6 +146,14 @@ function PageWithChat({
         props.prepareMessage,
         props.autoStartChat
     );
+    return <PageContent {...props} chat={chat} />;
+}
+
+function PageWithPreviewChat({
+    chatTitle,
+    ...props
+}: Omit<PageContentProps, "chat"> & { chatTitle: string }) {
+    const chat = usePreviewChat(chatTitle, props.autoStartChat ?? false);
     return <PageContent {...props} chat={chat} />;
 }
 
@@ -197,6 +217,10 @@ export default function CoursePlayer({
     initialAnswers = {},
     onComplete,
 }: CoursePlayerProps) {
+    const preview = useContext(CoursePreviewContext);
+    const experimentId = preview
+        ? PREVIEW_EXPERIMENT_ID
+        : chatScope?.experimentId;
     const storageKey =
         !reviewMode && chatScope
             ? PLAYER_SESSION_PREFIX +
@@ -219,10 +243,10 @@ export default function CoursePlayer({
         readPlayerSession(storageKey, revision, definition.pages.length)
     );
     const [currentIndex, setCurrentIndex] = useState(
-        restored?.currentIndex ?? 0
+        restored?.currentIndex ?? preview?.startIndex ?? 0
     );
     const [highestUnlockedIndex, setHighestUnlockedIndex] = useState(
-        restored?.highestUnlockedIndex ?? 0
+        restored?.highestUnlockedIndex ?? preview?.startIndex ?? 0
     );
     const [completedQuestionPages, setCompletedQuestionPages] = useState(
         new Set<number>(restored?.completed ?? [])
@@ -374,13 +398,14 @@ export default function CoursePlayer({
             reviewMode ? pageRequests.length - 1 : highestUnlockedIndex + 1,
             pageRequests.length - 1
         );
-        posthog.capture("course_page_advanced", {
-            course_id: definition.id,
-            from_page_index: currentIndex,
-            to_page_index: nextIndex,
-            page_type: currentPage.request.type,
-            total_pages: pageRequests.length,
-        });
+        if (!preview)
+            posthog.capture("course_page_advanced", {
+                course_id: definition.id,
+                from_page_index: currentIndex,
+                to_page_index: nextIndex,
+                page_type: currentPage.request.type,
+                total_pages: pageRequests.length,
+            });
         setHighestUnlockedIndex((previous) => Math.max(previous, nextIndex));
         setCurrentIndex(nextIndex);
     };
@@ -404,12 +429,13 @@ export default function CoursePlayer({
         ) {
             return;
         }
-        posthog.capture("course_page_navigated", {
-            course_id: definition.id,
-            from_page_index: currentIndex,
-            to_page_index: step,
-            total_pages: pageRequests.length,
-        });
+        if (!preview)
+            posthog.capture("course_page_navigated", {
+                course_id: definition.id,
+                from_page_index: currentIndex,
+                to_page_index: step,
+                total_pages: pageRequests.length,
+            });
         setCurrentIndex(step);
     };
 
@@ -580,7 +606,7 @@ export default function CoursePlayer({
                                                       .references,
                                                   answersByPage,
                                                   confirmedAnswers,
-                                                  chatScope?.experimentId,
+                                                  experimentId,
                                                   practice
                                               )
                                             : undefined
@@ -593,7 +619,7 @@ export default function CoursePlayer({
                                                 definition,
                                                 answersByPage,
                                                 confirmedAnswers,
-                                                chatScope?.experimentId,
+                                                experimentId,
                                                 practice
                                             )
                                           : undefined

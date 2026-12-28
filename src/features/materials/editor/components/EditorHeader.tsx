@@ -14,10 +14,16 @@ const STATUS_LABELS: Record<CourseStatus, string> = {
 type Props = {
     onBack: () => void;
     onOpenInfo: () => void;
+    onPreview: () => void;
     onPublish: () => void;
 };
 
-export default function EditorHeader({ onBack, onOpenInfo, onPublish }: Props) {
+export default function EditorHeader({
+    onBack,
+    onOpenInfo,
+    onPreview,
+    onPublish,
+}: Props) {
     const { state, issues } = useEditor();
     const { document, readOnly } = state;
     const status = saveStatus(state, issues);
@@ -66,9 +72,9 @@ export default function EditorHeader({ onBack, onOpenInfo, onPublish }: Props) {
                 )}
                 <Button
                     variant="default"
-                    disabled
+                    disabled={state.document.pages.length === 0}
                     leftSection={<Eye size={16} aria-hidden="true" />}
-                    title="學生視角預覽即將開放"
+                    onClick={onPreview}
                 >
                     預覽
                 </Button>

@@ -66,7 +66,7 @@ export async function fetchCourseDefinition(
             id: course.id,
             code: course.code,
             title: course.title,
-            pages: toDocumentDefinitionPages(pageDetails),
+            pages: toDocumentDefinitionPages(toDocumentSources(pageDetails)),
             navigation,
         };
 
@@ -132,10 +132,10 @@ export async function fetchCourseDefinition(
 }
 
 /** v2 courses render from presentation nodes; the legacy mapper is skipped. */
-function toDocumentDefinitionPages(
+function toDocumentSources(
     pages: (PageDetail & { presentation?: DocumentPresentation })[]
-): CourseDefinition["pages"] {
-    const sources: DocumentPageSource[] = pages.map((page) => {
+): DocumentPageSource[] {
+    return pages.map((page) => {
         if (page.presentation?.version !== 2)
             throw new Error("新版教材頁面缺少版面設定，請聯絡管理者。");
         return {
@@ -147,6 +147,12 @@ function toDocumentDefinitionPages(
             presentation: page.presentation,
         };
     });
+}
+
+/** Also used by the editor preview, so both show the same pages. */
+export function toDocumentDefinitionPages(
+    sources: DocumentPageSource[]
+): CourseDefinition["pages"] {
     return toDocumentPages(sources).map((request, index) => ({
         pageId: sources[index].id,
         pageIndex: index,

@@ -60,6 +60,18 @@ export function generateRQRequestFromPage({ request }: CoursePageRequest): {
                 ),
             };
             break;
+        case "document":
+            request_raw = {
+                content: [
+                    ...(request.reading ?? []).flatMap((item) =>
+                        item.kind === "text"
+                            ? [{ type: "text", id: item.textId } as const]
+                            : []
+                    ),
+                ],
+                question: request.questions.map((q) => q.questionId),
+            };
+            break;
         default:
             request_raw = { content: [], question: [] };
             console.warn("Unknown page request type:", request);

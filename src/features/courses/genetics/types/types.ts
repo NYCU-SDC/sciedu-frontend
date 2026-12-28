@@ -1,3 +1,4 @@
+import type { DocumentPage } from "../../player/documentPage";
 import type { PagePresentation } from "../../player/presentation";
 export type MaterialQuestionSection = {
     title: string;
@@ -143,7 +144,8 @@ export type CoursePageRequest = {
     contextTextIds?: string[];
     pageId?: string;
     pageIndex: number;
-    request: MaterialPage | OverviewPage | QuestionPage;
+    /** `document` is a v2 page; the others come from the legacy mapper. */
+    request: MaterialPage | OverviewPage | QuestionPage | DocumentPage;
     activeNavbarTitles: number[];
     secondaryTitle: string;
 };

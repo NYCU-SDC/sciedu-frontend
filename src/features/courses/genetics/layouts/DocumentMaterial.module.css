@@ -1,0 +1,132 @@
+/* v2 page layout. Base card styles come from Material.module.css. */
+
+/* split: text on the left, images or simulation on the right (readingRow). */
+.split {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.textColumn {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    min-width: 0;
+    min-height: 0;
+}
+
+/* Paragraphs already have this inset; keep headings off the card border too. */
+.textColumn :is(h1, h2, h3, h4, h5, h6) {
+    margin-inline: 0.75rem;
+}
+
+/* The simulation frame fills the right column, as on legacy pages. */
+.split .visual > section {
+    flex: 1 1 auto;
+}
+
+/* Text-only reading card fills the whole card. */
+.textOnly {
+    grid-template-columns: minmax(0, 1fr);
+}
+
+/* stacked: text above, visuals below (combinedContent). */
+.stackedSection {
+    overflow-y: auto;
+}
+
+.stackedSection .reference {
+    flex: none;
+    max-height: none;
+}
+
+.stacked > div {
+    flex: none;
+}
+
+.questionsRow,
+.stackedSection .questionsRow {
+    /* Beats Material .combinedSection .questionList, which forces a column. */
+    flex-direction: row;
+}
+
+/* Column questions do not shrink, so the section must scroll to reach them. */
+.scrollSection {
+    overflow-y: auto;
+}
+
+.questionsColumn {
+    flex: none;
+    flex-direction: column;
+    overflow: visible;
+    gap: 0.75rem;
+}
+
+.questionsColumn > * {
+    flex: none;
+    overflow: visible;
+}
+
+.figure {
+    margin: 0;
+    flex-direction: column;
+}
+
+.figure figcaption {
+    font-size: 0.8rem;
+    color: var(--neutral-700);
+    padding: 0.25rem 0.5rem;
+    text-align: center;
+}
+
+.figure img {
+    min-height: 0;
+    flex: 1;
+}
+
+@media (min-width: 64rem) {
+    /* The questions keep their height, so stop the card from shrinking to 0. */
+    .scrollSection .split,
+    .scrollSection .textOnly {
+        min-height: 20rem;
+    }
+
+    /*
+     * Simulation heights use flex-basis, not height: an expanded simulation is
+     * position: fixed, and a height here would stop it from filling the screen.
+     */
+    .stacked .visual > section {
+        flex: 0 0 36rem;
+    }
+
+    /* Image and simulation in one column: keep both readable and scroll. */
+    .split .visual:has(> div + section) {
+        overflow-y: auto;
+    }
+
+    .split .visual:has(> div + section) > div {
+        flex: 0 0 14rem;
+    }
+
+    .split .visual > div + section {
+        flex: 0 0 24rem;
+    }
+
+    /* Beats Material .combinedSection .questionList > *, which sizes to text. */
+    .stackedSection .questionsRow > * {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+}
+
+/* Narrow screens: split stacks vertically, row becomes a column. Display only. */
+@media (max-width: 63.999rem) {
+    .split {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .questionsRow,
+    .stackedSection .questionsRow {
+        flex: none;
+        flex-direction: column;
+        overflow: visible;
+    }
+}

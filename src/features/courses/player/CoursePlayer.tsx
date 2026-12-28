@@ -9,7 +9,12 @@ import {
     defaultCCMStates,
     type CCMSimulationStates,
 } from "./presentation";
-import { resolveAnswerReferences, type AnswerRow } from "./answerReferences";
+import {
+    resolveAnswerReferences,
+    resolveDocumentAnswerReferences,
+    type AnswerRow,
+} from "./answerReferences";
+import { documentSimulationId } from "./documentPage";
 import { prepareMaterialMessage } from "../chat/prepareMaterialMessage";
 import {
     backendEnvironment,
@@ -34,6 +39,7 @@ import { generateRQRequestFromPage } from "../genetics/services/fetchPageContent
 import styles from "../genetics/GeneticsCourse.module.css";
 import Navbar from "../genetics/components/Navbar";
 import Material from "../genetics/layouts/Material";
+import DocumentMaterial from "../genetics/layouts/DocumentMaterial";
 import Overview from "../genetics/layouts/Overview";
 import Questions from "../genetics/layouts/Questions";
 import {
@@ -82,9 +88,11 @@ function CoursePage({
     chatScope?: CourseChatScope;
     chatTitle: string;
 }) {
+    const { request } = props.data;
     const noChat =
-        props.data.request.type === "material" &&
-        props.data.request.presentation?.chatEnabled === false;
+        (request.type === "material" &&
+            request.presentation?.chatEnabled === false) ||
+        (request.type === "document" && !request.chatEnabled);
     return (
         <section
             className={styles.pageSlot}
@@ -92,7 +100,7 @@ function CoursePage({
             aria-hidden={!isActive}
         >
             {noChat ? (
-                <Material {...props} isActive={isActive} />
+                <PageContent {...props} isActive={isActive} />
             ) : (
                 <PageWithChat
                     {...props}
@@ -122,13 +130,21 @@ function PageWithChat({
     return <PageContent {...props} chat={chat} />;
 }
 
-function PageContent(props: PageContentProps) {
+function PageContent(
+    props: Omit<PageContentProps, "chat"> & { chat?: CourseChatController }
+) {
     switch (props.data.request.type) {
+        case "document":
+            return <DocumentMaterial {...props} />;
         case "material":
             return <Material {...props} />;
         case "questions":
-            return <Questions {...props} />;
+            return props.chat ? (
+                <Questions {...props} chat={props.chat} />
+            ) : null;
         case "overview":
+            // Only material and document pages can turn chat off.
+            if (!props.chat) return null;
             return (
                 <Overview
                     data={props.data}
@@ -214,9 +230,11 @@ export default function CoursePlayer({
         useState<CCMSimulationStates>({
             ...defaultCCMStates(
                 definition.pages.map((page) =>
-                    page.request.type === "material"
-                        ? page.request.presentation?.simulationId
-                        : undefined
+                    page.request.type === "document"
+                        ? documentSimulationId(page.request)
+                        : page.request.type === "material"
+                          ? page.request.presentation?.simulationId
+                          : undefined
                 )
             ),
             ...restored?.ccmSimulationStates,
@@ -426,29 +444,26 @@ export default function CoursePlayer({
         >
             <div
                 ref={containerRef}
-                className={`${styles.courseContainer} ${currentIndex === 0 ? styles.hasGradient : ""} ${currentPage.request.type === "material" ? styles.responsiveMaterial : ""}`}
+                className={`${styles.courseContainer} ${currentIndex === 0 ? styles.hasGradient : ""} ${currentPage.request.type === "material" || currentPage.request.type === "document" ? styles.responsiveMaterial : ""}`}
             >
-                {currentPage.request.type === "material" &&
-                    currentPage.request.presentation?.notice && (
-                        <CourseContentModal
-                            opened={
-                                !reviewMode &&
-                                currentPage.request.type === "material" &&
-                                currentPage.request.presentation?.notice ===
-                                    "ccm-linear-test" &&
-                                !dismissedNotices.includes("ccm-linear-test")
-                            }
-                            title="Mental Set 2"
-                            onClose={() =>
-                                setDismissedNotices((previous) => [
-                                    ...previous,
-                                    "ccm-linear-test",
-                                ])
-                            }
-                        >
-                            <p>{CCM_NOTICE}</p>
-                        </CourseContentModal>
-                    )}
+                {pageNotice(currentPage) && (
+                    <CourseContentModal
+                        opened={
+                            !reviewMode &&
+                            pageNotice(currentPage) === "ccm-linear-test" &&
+                            !dismissedNotices.includes("ccm-linear-test")
+                        }
+                        title="Mental Set 2"
+                        onClose={() =>
+                            setDismissedNotices((previous) => [
+                                ...previous,
+                                "ccm-linear-test",
+                            ])
+                        }
+                    >
+                        <p>{CCM_NOTICE}</p>
+                    </CourseContentModal>
+                )}
                 <div className={styles.mobileBlocker}>
                     <div className={styles.blockerIcon}>
                         <div className={styles.phoneShape}>
@@ -552,18 +567,30 @@ export default function CoursePlayer({
                                     }))
                                 }
                                 answerRows={
-                                    page.request.type === "material" &&
-                                    page.request.presentation?.answerReferences
-                                        ? resolveAnswerReferences(
-                                              page.request.presentation
-                                                  .answerReferences,
-                                              definition,
-                                              answersByPage,
-                                              confirmedAnswers,
-                                              chatScope?.experimentId,
-                                              practice
-                                          )
-                                        : undefined
+                                    page.request.type === "document"
+                                        ? page.request.answerReference
+                                            ? resolveDocumentAnswerReferences(
+                                                  page.request.answerReference
+                                                      .references,
+                                                  answersByPage,
+                                                  confirmedAnswers,
+                                                  chatScope?.experimentId,
+                                                  practice
+                                              )
+                                            : undefined
+                                        : page.request.type === "material" &&
+                                            page.request.presentation
+                                                ?.answerReferences
+                                          ? resolveAnswerReferences(
+                                                page.request.presentation
+                                                    .answerReferences,
+                                                definition,
+                                                answersByPage,
+                                                confirmedAnswers,
+                                                chatScope?.experimentId,
+                                                practice
+                                            )
+                                          : undefined
                                 }
                                 simulationState={simulationState}
                                 onSimulationChange={setSimulationState}
@@ -655,6 +682,13 @@ export default function CoursePlayer({
             </div>
         </LearningSessionContext.Provider>
     );
+}
+
+function pageNotice(page: CoursePageRequest) {
+    if (page.request.type === "document") return page.request.notice;
+    if (page.request.type === "material")
+        return page.request.presentation?.notice;
+    return undefined;
 }
 
 export function CourseStatus({

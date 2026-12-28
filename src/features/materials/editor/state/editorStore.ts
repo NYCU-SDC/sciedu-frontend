@@ -1,4 +1,9 @@
-import type { DocumentInput, EditorDocument, Revision } from "../../types";
+import type {
+    CourseStatus,
+    DocumentInput,
+    EditorDocument,
+    Revision,
+} from "../../types";
 import {
     collectIds,
     createEditorState,
@@ -155,6 +160,11 @@ export function createEditorStore(
 
         setDraftKept(draftKept: boolean) {
             if (state.draftKept !== draftKept) set({ draftKept });
+        },
+
+        /** The status endpoint also raises the revision. */
+        setStatus(status: CourseStatus, revision: Revision) {
+            set({ status, revision });
         },
 
         /** The backend no longer allows edits. Local content stays on screen. */

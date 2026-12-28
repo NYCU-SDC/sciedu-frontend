@@ -472,7 +472,7 @@ describe("CourseEditorPage", () => {
         );
         expect(
             screen.getByRole("button", { name: "複製成新草稿" })
-        ).toHaveProperty("disabled", true);
+        ).toHaveProperty("disabled", false);
         expect(screen.queryByRole("button", { name: "新增頁面" })).toBeNull();
     });
 

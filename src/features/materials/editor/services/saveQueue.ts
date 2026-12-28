@@ -2,12 +2,15 @@ import { getAttemptSessionId } from "../../../../shared/auth/courseAttemptStorag
 import type { MaterialDraftScope } from "../../../../shared/auth/materialDraftStorage";
 import { ApiError, newIdempotencyKey } from "../../../../shared/utils/api";
 import { isCodeConflict } from "../../../admin/courseLabels";
+import type { Warning } from "../../types";
 import type { EditorState, SaveProblem } from "../state/editorState";
 import type { EditorStore } from "../state/editorStore";
 import { editorIssues, savingIssues } from "../state/selectors";
 import {
     createQuestion,
     createText,
+    loadEditorDocument,
+    publishCourse,
     saveEditorDocument,
 } from "./editorRepository";
 import {
@@ -26,6 +29,12 @@ const KEY_LIFETIME = 24 * 60 * 60 * 1000;
 
 const PROBLEM = "urn:sciedu:problem:";
 const OFFLINE_MESSAGE = "無法連線到伺服器，連線恢復後會自動儲存。";
+
+export type PublishResult =
+    | { kind: "published"; warnings: Warning[] }
+    /** The course has a newer revision. Nothing was published. */
+    | { kind: "conflict" }
+    | { kind: "failed"; message: string };
 
 export type SaveQueue = ReturnType<typeof createSaveQueue>;
 
@@ -79,7 +88,9 @@ export function createSaveQueue(store: EditorStore, options: Options) {
     const { scope, latestRevision, onSaved } = options;
     const owner = crypto.randomUUID();
     let pending = options.pending ?? null;
-    let running = false;
+    /** A publish request without an answer, for the revision it was sent for. */
+    let unansweredPublish: { key: string; revision: number } | null = null;
+    let running: Promise<void> | null = null;
     let started = false;
     let attempts = 0;
     let saveTimer: ReturnType<typeof setTimeout> | undefined;
@@ -174,7 +185,33 @@ export function createSaveQueue(store: EditorStore, options: Options) {
         }
     };
 
+    /** Find out whether a publish request without an answer went through. */
+    const settlePublish = async (revision: number): Promise<boolean> => {
+        try {
+            const latest = await loadEditorDocument(store.getState().courseId);
+            unansweredPublish = null;
+            if (latest.revision === revision) return true;
+            if (
+                latest.revision === revision + 1 &&
+                latest.status === "PUBLISHED"
+            ) {
+                store.setStatus("PUBLISHED", latest.revision);
+                onSaved?.();
+                return true;
+            }
+            store.setProblem({ kind: "conflict" });
+        } catch (error) {
+            fail(error, false);
+        }
+        return false;
+    };
+
     const save = async () => {
+        if (
+            unansweredPublish &&
+            !(await settlePublish(unansweredPublish.revision))
+        )
+            return;
         if (pending && !(await sendPending(pending))) return;
 
         const snapshot = store.getState();
@@ -221,7 +258,8 @@ export function createSaveQueue(store: EditorStore, options: Options) {
         await sendPending(pending);
     };
 
-    async function run() {
+    /** Run one save. Does nothing while another one is on its way. */
+    const run = async () => {
         clearTimeout(saveTimer);
         saveTimer = undefined;
         const { readOnly, saveProblem } = store.getState();
@@ -232,14 +270,14 @@ export function createSaveQueue(store: EditorStore, options: Options) {
             saveProblem?.kind === "unconfirmed"
         )
             return;
-        running = true;
         // Set again if this attempt fails too.
         if (saveProblem?.kind === "retrying") store.setProblem(null);
         const before = store.getState();
+        running = save();
         try {
-            await save();
+            await running;
         } finally {
-            running = false;
+            running = null;
         }
         // Edits made while the requests were out. A failure set its own timer.
         const after = store.getState();
@@ -250,7 +288,7 @@ export function createSaveQueue(store: EditorStore, options: Options) {
             (after.document !== before.document || after.media !== before.media)
         )
             schedule(SAVE_DELAY);
-    }
+    };
 
     const onChange = () => {
         const state = store.getState();
@@ -306,6 +344,70 @@ export function createSaveQueue(store: EditorStore, options: Options) {
         resendUnconfirmed() {
             store.restartFrozen(Date.now());
             return retry();
+        },
+
+        /**
+         * Publish what is on screen: save it first, then change the status.
+         * Calling it again after a lost answer repeats the same request.
+         */
+        async publish(): Promise<PublishResult> {
+            const failed = (message: string): PublishResult => ({
+                kind: "failed",
+                message,
+            });
+            if (running) await running;
+            // A repeated request settles itself; anything else saves first.
+            const { revision } = store.getState();
+            const repeat =
+                unansweredPublish?.revision === revision && !dirty()
+                    ? unansweredPublish
+                    : null;
+            if (!repeat) {
+                await retry();
+                const { saveProblem } = store.getState();
+                if (dirty())
+                    return failed(
+                        saveProblem && "message" in saveProblem
+                            ? `內容還沒有存到伺服器，所以沒有發布。${saveProblem.message}`
+                            : "內容還沒有存到伺服器，所以沒有發布。請先處理儲存問題。"
+                    );
+                if (store.getState().status === "PUBLISHED")
+                    return { kind: "published", warnings: [] };
+            }
+
+            const attempt = repeat ?? {
+                key: newIdempotencyKey(),
+                revision: store.getState().revision,
+            };
+            let release = () => {};
+            running = new Promise((resolve) => (release = resolve));
+            try {
+                const result = await publishCourse(
+                    store.getState().courseId,
+                    attempt.revision,
+                    attempt.key
+                );
+                unansweredPublish = null;
+                store.setStatus(result.status, result.revision);
+                onSaved?.();
+                return { kind: "published", warnings: result.warnings ?? [] };
+            } catch (error) {
+                unansweredPublish = isTemporary(error) ? attempt : null;
+                if (!(error instanceof ApiError))
+                    return failed(
+                        "無法連線到伺服器，不確定是否已發布。再試一次不會重複發布。"
+                    );
+                if (error.type === `${PROBLEM}REVISION_CONFLICT`)
+                    return { kind: "conflict" };
+                if (error.type === `${PROBLEM}COURSE_NOT_EDITABLE`)
+                    store.lock();
+                return failed(error.message);
+            } finally {
+                running = null;
+                release();
+                // An image may have finished uploading meanwhile.
+                if (dirty()) schedule(SAVE_DELAY);
+            }
         },
 
         /** Forget the local changes and their draft. */

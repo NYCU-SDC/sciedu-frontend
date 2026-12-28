@@ -9,7 +9,7 @@ import { Alert, Button, Group, Modal } from "@mantine/core";
 import { useBlocker } from "react-router";
 import { toast } from "sonner";
 import { blockedReasonMessages } from "../../admin/courseLabels";
-import type { EditorDocument } from "../types";
+import type { EditorDocument, Warning } from "../types";
 import { LIMITS } from "../validation";
 import ConflictDialog from "./components/ConflictDialog";
 import CopyDialog from "./components/CopyDialog";
@@ -18,6 +18,7 @@ import EditorCanvas from "./components/EditorCanvas";
 import EditorHeader from "./components/EditorHeader";
 import IssueDrawer from "./components/IssueDrawer";
 import PageList from "./components/PageList";
+import PublishDialog from "./components/PublishDialog";
 import PropertiesPanel from "./components/PropertiesPanel";
 import ReferencePicker from "./components/ReferencePicker";
 import SaveAlerts from "./components/SaveAlerts";
@@ -26,7 +27,15 @@ import {
     type ConfirmRequest,
     type EditorContextValue,
 } from "./EditorContext";
-import { createLocalCopy } from "./services/localCopy";
+import { ApiError } from "../../../shared/utils/api";
+import { warningMessage } from "../warnings";
+import { copyCourse, loadEditorDocument } from "./services/editorRepository";
+import {
+    createLocalCopy,
+    type CopyInput,
+    type CopyResult,
+} from "./services/localCopy";
+import { createRequestKeys } from "./services/requestKeys";
 import { restoreDraft } from "./services/localDraft";
 import { releasePreviews } from "./services/materialImage";
 import { createSaveQueue } from "./services/saveQueue";
@@ -68,6 +77,23 @@ function openEditor(
     return { store, queue, restored: draft !== null };
 }
 
+type CopyRequest = {
+    title: string;
+    description: string;
+    copy: (input: CopyInput) => Promise<CopyResult>;
+};
+
+const isRevisionConflict = (error: unknown) =>
+    error instanceof ApiError &&
+    error.type === "urn:sciedu:problem:REVISION_CONFLICT";
+
+/** Stays until closed: the editor of the copy does not show it again. */
+const showWarning = (warning: Warning) =>
+    toast.warning(warningMessage(warning), {
+        duration: Infinity,
+        closeButton: true,
+    });
+
 export default function MaterialEditor({
     document: loaded,
     account,
@@ -80,17 +106,16 @@ export default function MaterialEditor({
         openEditor(loaded, account, onSaved)
     );
     const state = useSyncExternalStore(store.subscribe, store.getState);
-    const [issuesOpen, setIssuesOpen] = useState(false);
+    // "publish" also explains that these issues stop publishing.
+    const [issuesOpen, setIssuesOpen] = useState<boolean | "publish">(false);
+    const [publishOpen, setPublishOpen] = useState(false);
     const [infoOpen, setInfoOpen] = useState(false);
     // The answer reference whose question picker is open.
     const [pickingFor, setPickingFor] = useState<string | null>(null);
     const [confirming, setConfirming] = useState<ConfirmRequest | null>(null);
 
     const [conflictOpen, setConflictOpen] = useState(true);
-    // Set while asking for the code and title of a copy of the local content.
-    const [localCopy, setLocalCopy] = useState<ReturnType<
-        typeof createLocalCopy
-    > | null>(null);
+    const [copying, setCopying] = useState<CopyRequest | null>(null);
 
     const { status, document, texts, questions, media, presetId, undo } = state;
     const issues = useMemo(
@@ -171,8 +196,59 @@ export default function MaterialEditor({
             setIssuesOpen(true);
             return;
         }
-        const copy = createLocalCopy(store.getState());
-        setLocalCopy(() => copy);
+        setCopying({
+            title: "把我的版本另存副本",
+            description:
+                "用你目前看到的內容建立一份新的草稿，原本的教材不會改變。",
+            copy: createLocalCopy(store.getState()),
+        });
+    };
+    const startCopy = () => {
+        const keyFor = createRequestKeys();
+        setCopying({
+            title: "複製成新草稿",
+            description:
+                "建立一份內容相同、可以編輯的草稿。原本的教材和正在使用它的實驗都不會改變。",
+            async copy(input) {
+                const request = {
+                    expectedSourceRevision: store.getState().revision,
+                    ...input,
+                };
+                const { id, warnings = [] } = await copyCourse(
+                    store.getState().courseId,
+                    request,
+                    keyFor(request)
+                );
+                return { courseId: id, warnings };
+            },
+        });
+    };
+
+    /** The course changed on the server while nothing here was unsaved. */
+    const showLatest = async (message: string) => {
+        try {
+            const latest = await loadEditorDocument(store.getState().courseId);
+            toast.info(message);
+            onReload?.(latest);
+        } catch {
+            toast.error("教材已有新的版本，但目前讀取不到，請重新整理頁面。");
+        }
+    };
+
+    /** Forget local changes only once the server's version is here. */
+    const discardChanges = async () => {
+        try {
+            const latest = await loadEditorDocument(store.getState().courseId);
+            queue.discard();
+            onReload?.(latest);
+        } catch {
+            toast.error("目前讀取不到伺服器上的教材，你的變更還保留著。");
+        }
+    };
+
+    const startPublishing = () => {
+        if (issues.length > 0) setIssuesOpen("publish");
+        else setPublishOpen(true);
     };
 
     const context = useMemo<EditorContextValue>(
@@ -190,6 +266,7 @@ export default function MaterialEditor({
                 <EditorHeader
                     onBack={onBack}
                     onOpenInfo={() => setInfoOpen(true)}
+                    onPublish={startPublishing}
                 />
                 <SaveAlerts
                     onRetry={() => void queue.retry()}
@@ -211,19 +288,36 @@ export default function MaterialEditor({
                                 "你還沒儲存的變更只留在這台電腦，可以另存成新的草稿。"}
                         </p>
                         {dirty ? (
-                            <Button
-                                size="xs"
-                                variant="default"
-                                onClick={startLocalCopy}
-                            >
-                                把我的版本另存副本
-                            </Button>
+                            <Group gap="xs">
+                                <Button
+                                    size="xs"
+                                    variant="default"
+                                    onClick={startLocalCopy}
+                                >
+                                    把我的版本另存副本
+                                </Button>
+                                <Button
+                                    size="xs"
+                                    variant="subtle"
+                                    color="red"
+                                    onClick={() =>
+                                        setConfirming({
+                                            title: "捨棄你的變更？",
+                                            body: "還沒儲存的變更會從這台電腦刪除，無法復原。之後會顯示伺服器上的版本。",
+                                            confirmLabel: "捨棄變更",
+                                            onConfirm: () =>
+                                                void discardChanges(),
+                                        })
+                                    }
+                                >
+                                    捨棄我的變更
+                                </Button>
+                            </Group>
                         ) : (
                             <Button
                                 size="xs"
                                 variant="default"
-                                disabled
-                                title="複製功能即將開放"
+                                onClick={startCopy}
                             >
                                 複製成新草稿
                             </Button>
@@ -232,7 +326,7 @@ export default function MaterialEditor({
                 )}
                 {loaded.warnings?.map((warning) => (
                     <Alert key={warning.code} color="yellow" radius="lg">
-                        {warning.message}
+                        {warningMessage(warning)}
                     </Alert>
                 ))}
                 <div className={styles.body}>
@@ -259,7 +353,8 @@ export default function MaterialEditor({
                 </div>
             </div>
             <IssueDrawer
-                opened={issuesOpen}
+                opened={issuesOpen !== false}
+                publishing={issuesOpen === "publish"}
                 onClose={() => setIssuesOpen(false)}
                 onOpenInfo={() => setInfoOpen(true)}
             />
@@ -283,10 +378,26 @@ export default function MaterialEditor({
                     }}
                 />
             )}
-            {localCopy && (
+            {publishOpen && (
+                <PublishDialog
+                    onPublish={queue.publish}
+                    onConflict={() => {
+                        setPublishOpen(false);
+                        void showLatest(
+                            "教材剛有新的版本，已重新載入。請確認內容後再發布。"
+                        );
+                    }}
+                    onClose={() => {
+                        setPublishOpen(false);
+                        // Finds out about a publish request without an answer.
+                        void queue.retry();
+                    }}
+                />
+            )}
+            {copying && (
                 <CopyDialog
-                    title="把我的版本另存副本"
-                    description="用你目前看到的內容建立一份新的草稿，原本的教材不會改變。"
+                    title={copying.title}
+                    description={copying.description}
                     initial={{
                         code: `${document.code}-copy`.slice(0, LIMITS.code),
                         title: `${document.title}（副本）`.slice(
@@ -294,13 +405,23 @@ export default function MaterialEditor({
                             LIMITS.title
                         ),
                     }}
-                    onClose={() => setLocalCopy(null)}
+                    onClose={() => setCopying(null)}
                     onCopy={async (input) => {
-                        const { courseId, warnings } = await localCopy(input);
+                        let result: CopyResult;
+                        try {
+                            result = await copying.copy(input);
+                        } catch (error) {
+                            if (!isRevisionConflict(error)) throw error;
+                            setCopying(null);
+                            await showLatest(
+                                "教材剛有新的版本，已重新載入。請確認內容後再複製。"
+                            );
+                            return;
+                        }
                         queue.discard();
-                        warnings.forEach((message) => toast.warning(message));
+                        result.warnings.forEach(showWarning);
                         onSaved?.();
-                        onOpenCourse?.(courseId);
+                        onOpenCourse?.(result.courseId);
                     }}
                 />
             )}

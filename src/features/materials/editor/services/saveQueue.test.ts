@@ -27,6 +27,8 @@ import { editorDocumentOf, exampleDocument } from "../testDocuments";
 import {
     createQuestion,
     createText,
+    loadEditorDocument,
+    publishCourse,
     saveEditorDocument,
 } from "./editorRepository";
 import { restoreDraft } from "./localDraft";
@@ -35,6 +37,8 @@ import { createSaveQueue, SAVE_DELAY } from "./saveQueue";
 vi.mock("./editorRepository", () => ({
     createText: vi.fn(),
     createQuestion: vi.fn(),
+    loadEditorDocument: vi.fn(),
+    publishCourse: vi.fn(),
     saveEditorDocument: vi.fn(),
 }));
 
@@ -48,11 +52,22 @@ let server: EditorDocument;
 let replies: Map<string, number>;
 const stops: (() => void)[] = [];
 
+function applyPublish(expected: number, key: string) {
+    if (replies.has(key)) return server;
+    if (server.revision !== expected) throw problem("REVISION_CONFLICT");
+    server = { ...server, status: "PUBLISHED", revision: expected + 1 };
+    replies.set(key, server.revision);
+    return server;
+}
+
 function applySave(document: DocumentInput, expected: number, key: string) {
     const replayed = replies.get(key);
     if (replayed) return { ...server, revision: replayed };
     if (server.revision !== expected) throw problem("REVISION_CONFLICT");
-    server = editorDocumentOf(document, { revision: expected + 1 });
+    server = editorDocumentOf(document, {
+        revision: expected + 1,
+        status: server.status,
+    });
     replies.set(key, server.revision);
     return server;
 }
@@ -115,6 +130,12 @@ beforeEach(() => {
     vi.mocked(saveEditorDocument).mockImplementation(
         async (__id, request, key) =>
             applySave(request.document, request.expectedRevision, key)
+    );
+    vi.mocked(loadEditorDocument).mockImplementation(async () =>
+        structuredClone(server)
+    );
+    vi.mocked(publishCourse).mockImplementation(async (__id, expected, key) =>
+        applyPublish(expected, key)
     );
 });
 afterEach(() => {
@@ -509,6 +530,106 @@ describe("refusals", () => {
         await wait(SAVE_DELAY);
         expect(store.getState().saveProblem).toMatchObject({
             message: expect.stringContaining("代碼已被使用"),
+        });
+    });
+});
+
+describe("publishing", () => {
+    const lostPublish = () =>
+        vi
+            .mocked(publishCourse)
+            .mockImplementationOnce(async (__id, expected, key) => {
+                applyPublish(expected, key);
+                throw network();
+            });
+
+    it("saves first and publishes the saved revision", async () => {
+        const { store, queue, onSaved } = open();
+        rename(store, "新");
+        expect(await queue.publish()).toEqual({
+            kind: "published",
+            warnings: [],
+        });
+        expect(vi.mocked(publishCourse).mock.calls[0][1]).toBe(2);
+        expect(server.pages[0].title).toBe("新");
+        expect(store.getState()).toMatchObject({
+            status: "PUBLISHED",
+            revision: 3,
+        });
+        expect(onSaved).toHaveBeenCalledTimes(2);
+        rename(store, "發布後再改");
+        await wait(SAVE_DELAY);
+        expect(server.revision).toBe(4);
+    });
+
+    it("does not publish what could not be saved", async () => {
+        const { store, queue } = open();
+        vi.mocked(saveEditorDocument).mockRejectedValue(network());
+        rename(store, "新");
+        expect((await queue.publish()).kind).toBe("failed");
+        expect(publishCourse).not.toHaveBeenCalled();
+    });
+
+    it("returns the warnings of the backend", async () => {
+        const warnings = [{ code: "PRESET_REMOVED", message: "x" }];
+        vi.mocked(publishCourse).mockResolvedValue({
+            status: "PUBLISHED",
+            revision: 2,
+            warnings,
+        });
+        expect(await open().queue.publish()).toEqual({
+            kind: "published",
+            warnings,
+        });
+    });
+
+    it("repeats the same request after a lost answer", async () => {
+        const { queue, store } = open();
+        lostPublish();
+        expect((await queue.publish()).kind).toBe("failed");
+        expect((await queue.publish()).kind).toBe("published");
+        const calls = vi.mocked(publishCourse).mock.calls;
+        expect(calls[1]).toEqual(calls[0]);
+        expect(store.getState().revision).toBe(2);
+    });
+
+    it("notices a publish that went through before saving newer edits", async () => {
+        const { queue, store } = open();
+        lostPublish();
+        await queue.publish();
+        rename(store, "之後");
+        await wait(SAVE_DELAY);
+        expect(store.getState()).toMatchObject({
+            status: "PUBLISHED",
+            saveProblem: null,
+        });
+        expect(server).toMatchObject({ status: "PUBLISHED", revision: 3 });
+        expect(server.pages[0].title).toBe("之後");
+    });
+
+    it("stays a draft when the lost request never arrived", async () => {
+        const { queue, store } = open();
+        vi.mocked(publishCourse).mockRejectedValueOnce(network());
+        await queue.publish();
+        await queue.retry();
+        expect(store.getState().status).toBe("DRAFT");
+        rename(store, "之後");
+        await wait(SAVE_DELAY);
+        expect(server).toMatchObject({ status: "DRAFT", revision: 2 });
+    });
+
+    it("reports a newer revision and a refusal", async () => {
+        const { queue } = open();
+        vi.mocked(publishCourse).mockRejectedValueOnce(
+            problem("REVISION_CONFLICT")
+        );
+        expect(await queue.publish()).toEqual({ kind: "conflict" });
+        vi.mocked(publishCourse).mockRejectedValueOnce(
+            problem("INVALID_TEMPLATE", 422)
+        );
+        expect(await queue.publish()).toEqual({
+            kind: "failed",
+            message: "INVALID_TEMPLATE",
         });
     });
 });

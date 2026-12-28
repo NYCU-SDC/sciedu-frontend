@@ -26,6 +26,10 @@ export default function CourseChat({ controller, hint }: Props) {
         editingDraft,
         setEditingDraft,
         errorMessage,
+        kickingOff,
+        kickoffFailed,
+        canKickoff,
+        handleKickoff,
         handleSend,
         handleEdit,
         handleSubmitEdit,
@@ -55,15 +59,28 @@ export default function CourseChat({ controller, hint }: Props) {
             {messages.length === 0 ? (
                 <div className={styles.welcome}>
                     <h1 className={styles.heading}>您好，歡迎回來</h1>
-                    {(creating || chat.status === "loading") && (
+                    {(kickingOff || creating || chat.status === "loading") && (
                         <p className={styles.status} role="status">
-                            {creating ? "正在建立對話…" : "正在載入對話…"}
+                            {kickingOff
+                                ? "AI 正在準備問題…"
+                                : creating
+                                  ? "正在建立對話…"
+                                  : "正在載入對話…"}
                         </p>
                     )}
                     {errorMessage && (
                         <p className={styles.error} role="alert">
                             {errorMessage}
                         </p>
+                    )}
+                    {canKickoff && (
+                        <button
+                            type="button"
+                            className={styles.kickoff}
+                            onClick={handleKickoff}
+                        >
+                            {kickoffFailed ? "重試" : "請 AI 開始對話"}
+                        </button>
                     )}
                 </div>
             ) : (
@@ -93,7 +110,8 @@ export default function CourseChat({ controller, hint }: Props) {
                 chat={chat}
                 onReload={handleRecover}
                 onRestart={handleRefresh}
-                extraError={errorMessage}
+                // The welcome area already shows this error with a retry button.
+                extraError={canKickoff ? null : errorMessage}
             />
             <div className={styles.dock}>
                 <Composer

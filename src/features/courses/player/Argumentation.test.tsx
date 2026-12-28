@@ -11,7 +11,7 @@ import { MemoryRouter } from "react-router";
 import { MantineProvider } from "@mantine/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "../../../shared/utils/api";
-import CoursePlayer from "./CoursePlayer";
+import CoursePlayer, { type CoursePlayerProps } from "./CoursePlayer";
 import { parsePresentation } from "./presentation";
 import type { CourseDefinition } from "../genetics/types/types";
 import manifest from "../../../../tools/argumentation/manifest.json";
@@ -26,9 +26,11 @@ vi.mock("../genetics/components/useCourseChatController", () => ({
     useCourseChatController: (
         scope: unknown,
         title: string,
-        active: boolean
+        active: boolean,
+        __prepare: unknown,
+        autoStart: boolean
     ) => {
-        mocks.chat(scope, title, active);
+        mocks.chat(scope, title, active, autoStart);
         return {};
     },
 }));
@@ -124,7 +126,11 @@ afterEach(() => {
     cleanup();
     client?.clear();
 });
-function mount(account = "student", experimentId = "exp") {
+function mount(
+    account = "student",
+    experimentId = "exp",
+    props: Partial<CoursePlayerProps> = {}
+) {
     client = new QueryClient({
         defaultOptions: { queries: { retry: false, gcTime: 0 } },
     });
@@ -137,6 +143,7 @@ function mount(account = "student", experimentId = "exp") {
                         definition={definition}
                         chatScope={{ account, experimentId, courseId: "c" }}
                         onComplete={done}
+                        {...props}
                     />
                 </MemoryRouter>
             </QueryClientProvider>
@@ -204,4 +211,40 @@ it("requires two successful submissions, recalls the initial answer, skips chat 
     mount("other-student");
     await screen.findByText(manifest.pages[0].questions[0].prompt);
     expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe("");
+}, 15000);
+
+it("lets the AI speak first in this course, but not in review or other courses", async () => {
+    const autoStarts = () =>
+        mocks.chat.mock.calls.map((call) => call[3] as boolean);
+    const submitFirstPage = async () => {
+        await screen.findByText(manifest.pages[0].questions[0].prompt);
+        fireEvent.change(screen.getByRole("textbox"), {
+            target: { value: "初始回答" },
+        });
+        fireEvent.click(
+            screen.getByRole("button", { name: "送出並前往下一頁" })
+        );
+    };
+
+    const learning = mount();
+    await submitFirstPage();
+    await screen.findByText("既有討論區");
+    expect(autoStarts().every(Boolean)).toBe(true);
+    learning.unmount();
+    client.clear();
+
+    mocks.chat.mockClear();
+    const review = mount("student", "exp", { reviewMode: true });
+    await screen.findAllByText("既有討論區");
+    expect(autoStarts().some(Boolean)).toBe(false);
+    review.unmount();
+    client.clear();
+
+    mocks.chat.mockClear();
+    mount("other", "exp", {
+        definition: { ...definition, code: "another-course" },
+    });
+    await submitFirstPage();
+    await screen.findByText("既有討論區");
+    expect(autoStarts().some(Boolean)).toBe(false);
 }, 15000);

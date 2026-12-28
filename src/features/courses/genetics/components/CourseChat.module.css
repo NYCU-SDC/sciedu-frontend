@@ -83,6 +83,22 @@
     color: var(--color-red-700);
 }
 
+.kickoff {
+    padding: 0.4375rem 1rem;
+    border: 1px solid var(--color-neutral-200);
+    border-radius: 0.5625rem;
+    background: var(--color-white);
+    color: var(--color-neutral-700);
+    font-family: inherit;
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.kickoff:hover {
+    background: var(--color-neutral-50);
+}
+
 .dock {
     flex-shrink: 0;
     padding: 0.375rem 0.875rem 0.75rem;

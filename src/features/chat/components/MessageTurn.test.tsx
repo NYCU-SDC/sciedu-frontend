@@ -74,3 +74,19 @@ it("hides legacy thinking blocks while preserving visible answers", () => {
     expect(screen.getByText("可見回答")).toBeTruthy();
     expect(document.body.textContent).not.toContain("SECRET");
 });
+
+it("hides the page's opening message but still allows regenerating the reply", () => {
+    show({
+        role: "user",
+        content: "開始",
+        materialContext: { kickoff: true } as Message["materialContext"],
+    });
+    expect(screen.queryByText("開始")).toBeNull();
+    expect(screen.queryByRole("button", { name: "編輯訊息" })).toBeNull();
+    expect(screen.getByRole("button", { name: "重新生成" })).toBeTruthy();
+});
+it("shows a message the student typed, even with the same text", () => {
+    show({ role: "user", content: "開始" });
+    expect(screen.getByText("開始")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "編輯訊息" })).toBeTruthy();
+});

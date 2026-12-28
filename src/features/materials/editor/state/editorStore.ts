@@ -7,6 +7,7 @@ import {
     type Change,
     type EditorMedia,
     type EditorState,
+    type SaveProblem,
     type Selection,
 } from "./editorState";
 
@@ -14,11 +15,15 @@ export type EditorStore = ReturnType<typeof createEditorStore>;
 
 /**
  * Holds the editor state outside React. `getState` is the current snapshot and
- * `subscribe` fires after every change, so a save queue (SCIEDU-157) can listen
- * without going through components.
+ * `subscribe` fires after every change, so the save queue listens without going through
+ * components.
  */
-export function createEditorStore(editor: EditorDocument) {
-    let state = createEditorState(editor);
+export function createEditorStore(
+    editor: EditorDocument,
+    /** Unsaved work kept by this browser, see `restoreDraft`. */
+    restored: Partial<EditorState> = {}
+) {
+    let state = { ...createEditorState(editor), ...restored };
     const listeners = new Set<() => void>();
 
     const set = (patch: Partial<EditorState>) => {
@@ -52,7 +57,13 @@ export function createEditorStore(editor: EditorDocument) {
                 : change.document
                   ? null
                   : state.undo;
-            set({ ...patch, undo });
+            const edited =
+                change.document && state.saveProblem?.kind === "rejected";
+            set({
+                ...patch,
+                undo,
+                ...(edited ? { saveProblem: null } : {}),
+            });
         },
 
         select(selection: Selection) {
@@ -84,11 +95,20 @@ export function createEditorStore(editor: EditorDocument) {
         },
 
         /** Freeze the resources about to be created. */
-        startSaving(resourceIds: Iterable<string>) {
+        startSaving(resourceIds: Iterable<string>, now: number) {
+            const frozenIds = new Map(state.frozenIds);
+            for (const id of resourceIds)
+                if (!frozenIds.has(id)) frozenIds.set(id, now);
+            set({ saving: true, frozenIds });
+        },
+
+        /** The author agreed to send unanswered requests again. */
+        restartFrozen(now: number) {
             set({
-                saving: true,
-                saveError: null,
-                frozenIds: new Set([...state.frozenIds, ...resourceIds]),
+                saveProblem: null,
+                frozenIds: new Map(
+                    [...state.frozenIds.keys()].map((id) => [id, now])
+                ),
             });
         },
 
@@ -111,7 +131,7 @@ export function createEditorStore(editor: EditorDocument) {
                 persistedIds,
                 retiredIds,
                 saving: false,
-                saveError: null,
+                saveProblem: null,
             });
         },
 
@@ -119,14 +139,32 @@ export function createEditorStore(editor: EditorDocument) {
          * `unknown` means the server may have stored the document anyway. Then
          * nothing counts as saved, not even going back to the previous version.
          */
-        failSaving(message: string, unknown: boolean) {
+        failSaving(problem: SaveProblem, unknown: boolean) {
             set({
                 saving: false,
-                saveError: message,
+                saveProblem: problem,
                 savedDocument: unknown
                     ? { ...state.savedDocument }
                     : state.savedDocument,
             });
+        },
+
+        setProblem(saveProblem: SaveProblem | null) {
+            set({ saveProblem });
+        },
+
+        setDraftKept(draftKept: boolean) {
+            if (state.draftKept !== draftKept) set({ draftKept });
+        },
+
+        /** The backend no longer allows edits. Local content stays on screen. */
+        lock() {
+            set({ readOnly: true, saving: false, saveProblem: null });
+        },
+
+        /** Stop counting the local changes as unsaved, before leaving them. */
+        abandon() {
+            set({ savedDocument: state.document, saving: false });
         },
     };
 }

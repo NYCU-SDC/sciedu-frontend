@@ -11,7 +11,8 @@ import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "./AuthProvider";
 import { useAuth } from "./AuthContext";
-import { requestLogout } from "./requests";
+import { refreshAuthToken, requestLogout } from "./requests";
+import { MATERIAL_DRAFT_PREFIX } from "./materialDraftStorage";
 import { getAttemptSessionId } from "./courseAttemptStorage";
 vi.mock("@posthog/react", () => ({
     usePostHog: () => ({ capture: vi.fn(), reset: vi.fn(), identify: vi.fn() }),
@@ -30,9 +31,15 @@ vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 function Consumer() {
     const auth = useAuth();
     return (
-        <button disabled={auth.isLoading} onClick={() => void auth.logout()}>
-            登出
-        </button>
+        <>
+            <button
+                disabled={auth.isLoading}
+                onClick={() => void auth.logout()}
+            >
+                登出
+            </button>
+            <button onClick={auth.refresh}>更新</button>
+        </>
     );
 }
 afterEach(() => {
@@ -76,4 +83,38 @@ describe("logout attempt cleanup", () => {
             client.clear();
         }
     );
+});
+
+describe("material drafts", () => {
+    const key = `${MATERIAL_DRAFT_PREFIX}draft`;
+    const open = async () => {
+        localStorage.setItem(key, "unsaved work");
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <MemoryRouter>
+                    <AuthProvider>
+                        <Consumer />
+                    </AuthProvider>
+                </MemoryRouter>
+            </QueryClientProvider>
+        );
+        await waitFor(() =>
+            expect(screen.getByText("登出")).toHaveProperty("disabled", false)
+        );
+    };
+
+    it("are removed when the user logs out", async () => {
+        await open();
+        fireEvent.click(screen.getByText("登出"));
+        await waitFor(() => expect(requestLogout).toHaveBeenCalledOnce());
+        expect(localStorage.getItem(key)).toBeNull();
+    });
+
+    it("survive a session that ended by itself", async () => {
+        vi.mocked(refreshAuthToken).mockRejectedValue(new TypeError("net"));
+        await open();
+        fireEvent.click(screen.getByText("更新"));
+        await waitFor(() => expect(requestLogout).toHaveBeenCalledOnce());
+        expect(localStorage.getItem(key)).toBe("unsaved work");
+    });
 });

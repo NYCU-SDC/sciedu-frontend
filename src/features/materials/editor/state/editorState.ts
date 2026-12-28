@@ -33,6 +33,17 @@ export type EditorMedia = {
     file?: File;
 };
 
+/** Why the last save did not finish, and what happens next. */
+export type SaveProblem =
+    /** Network or server trouble. Sent again automatically. */
+    | { kind: "retrying"; message: string }
+    /** The server refused the content. Waits for an edit or a manual retry. */
+    | { kind: "rejected"; message: string }
+    /** Someone else saved first. Saving stops until the author decides. */
+    | { kind: "conflict" }
+    /** A create request from over a day ago never got an answer. */
+    | { kind: "unconfirmed" };
+
 export type UndoStep = {
     message: string;
     document: DocumentInput;
@@ -62,8 +73,11 @@ export type EditorState = {
 
     /** Resource IDs created in this session. */
     localIds: ReadonlySet<string>;
-    /** Local resources whose POST has started: later edits need a new ID. */
-    frozenIds: ReadonlySet<string>;
+    /**
+     * Local resources whose POST has started, with the time of the first
+     * attempt. Later edits need a new ID.
+     */
+    frozenIds: ReadonlyMap<string, number>;
     serverIds: Readonly<Record<string, string>>;
 
     /** Page, block and node IDs in the last saved revision. */
@@ -74,7 +88,9 @@ export type EditorState = {
     /** The document of the last successful save; compared by reference. */
     savedDocument: DocumentInput;
     saving: boolean;
-    saveError: string | null;
+    saveProblem: SaveProblem | null;
+    /** False when this browser could not store the local draft. */
+    draftKept: boolean;
 
     selection: Selection;
     undo: UndoStep | null;
@@ -137,13 +153,14 @@ export function createEditorState(editor: EditorDocument): EditorState {
             ])
         ),
         localIds: new Set(),
-        frozenIds: new Set(),
+        frozenIds: new Map(),
         serverIds: {},
         persistedIds: collectIds(document),
         retiredIds: new Set(),
         savedDocument: document,
         saving: false,
-        saveError: null,
+        saveProblem: null,
+        draftKept: true,
         selection: pageSelection(document.pages[0]?.id ?? null),
         undo: null,
     };

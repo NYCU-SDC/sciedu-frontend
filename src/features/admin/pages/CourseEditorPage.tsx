@@ -1,12 +1,16 @@
+import { useContext, useState } from "react";
 import { Button, Card, Group, Title } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router";
 
+import { AuthContext } from "../../../shared/auth";
 import { useDocumentTitle } from "../../../shared/hooks";
 import { ApiError } from "../../../shared/utils/api";
 import MaterialEditor from "../../materials/editor/MaterialEditor";
 import { loadEditorDocument } from "../../materials/editor/services/editorRepository";
+import type { EditorDocument } from "../../materials/types";
 import { editorErrorMessages } from "../courseLabels";
+import { isAdminDemoMode } from "../services/adminRepository";
 import AdminLayout from "../components/AdminLayout";
 import AdminPage from "../components/AdminPage";
 import AdminPageHeader from "../components/AdminPageHeader";
@@ -25,8 +29,14 @@ export default function CourseEditorPage() {
     const { courseId = "" } = useParams<{ courseId: string }>();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
+    // The admin demo runs without AuthProvider.
+    const account =
+        useContext(AuthContext)?.session?.email ??
+        (isAdminDemoMode ? "demo" : undefined);
+    const [reloads, setReloads] = useState(0);
+    const queryKey = ["admin", "courses", courseId, "editor"];
     const editorQuery = useQuery({
-        queryKey: ["admin", "courses", courseId, "editor"],
+        queryKey,
         queryFn: () => loadEditorDocument(courseId),
         retry: false,
         // The editor owns the document while it is open and must start from the
@@ -43,6 +53,12 @@ export default function CourseEditorPage() {
             queryKey: ["admin", "courses"],
             predicate: ({ queryKey }) => !queryKey.includes("editor"),
         });
+
+    // The conflict dialog already fetched this version, so no second GET.
+    const reload = (latest: EditorDocument) => {
+        queryClient.setQueryData(queryKey, latest);
+        setReloads((count) => count + 1);
+    };
 
     const backToList = (
         <Button variant="default" onClick={() => navigate("/admin/courses")}>
@@ -80,10 +96,13 @@ export default function CourseEditorPage() {
     } else {
         return (
             <MaterialEditor
-                key={courseId}
+                key={`${courseId}:${reloads}`}
                 document={editorQuery.data}
+                account={account}
                 onBack={() => navigate("/admin/courses")}
                 onSaved={refreshLists}
+                onReload={reload}
+                onOpenCourse={(id) => navigate(`/admin/courses/${id}/edit`)}
             />
         );
     }

@@ -14,10 +14,9 @@ const STATUS_LABELS: Record<CourseStatus, string> = {
 type Props = {
     onBack: () => void;
     onOpenInfo: () => void;
-    onSave: () => void;
 };
 
-export default function EditorHeader({ onBack, onOpenInfo, onSave }: Props) {
+export default function EditorHeader({ onBack, onOpenInfo }: Props) {
     const { state, issues } = useEditor();
     const { document, readOnly } = state;
     const status = saveStatus(state, issues);
@@ -50,6 +49,11 @@ export default function EditorHeader({ onBack, onOpenInfo, onSave }: Props) {
                         className={styles.status}
                         data-tone={status.tone}
                         role="status"
+                        title={
+                            state.saveProblem?.kind === "retrying"
+                                ? state.saveProblem.message
+                                : undefined
+                        }
                     >
                         {status.tone === "saving" ? (
                             <Loader size={12} color="orange" />
@@ -67,16 +71,6 @@ export default function EditorHeader({ onBack, onOpenInfo, onSave }: Props) {
                 >
                     預覽
                 </Button>
-                {!readOnly && (
-                    <Button
-                        variant="default"
-                        disabled={status.tone === "saved"}
-                        loading={state.saving}
-                        onClick={onSave}
-                    >
-                        儲存
-                    </Button>
-                )}
                 <Button disabled title="發布功能即將開放">
                     發布
                 </Button>

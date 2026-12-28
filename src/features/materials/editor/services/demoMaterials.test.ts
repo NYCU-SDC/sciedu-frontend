@@ -11,7 +11,7 @@ import {
 import { createEditorStore, type EditorStore } from "../state/editorStore";
 import * as demo from "./demoMaterials";
 import { loadEditorDocument } from "./editorRepository";
-import { createSaver } from "./saveMaterial";
+import { createSaveQueue } from "./saveQueue";
 
 vi.mock("../../../admin/services/adminRepository", () => ({
     isAdminDemoMode: true,
@@ -27,6 +27,12 @@ beforeEach(() => {
     );
 });
 afterEach(() => vi.unstubAllGlobals());
+
+const saveOnce = (store: EditorStore) =>
+    createSaveQueue(store, {
+        scope: null,
+        latestRevision: store.getState().revision,
+    }).retry();
 
 function addContent(store: EditorStore) {
     store.apply(addPage(store.getState()));
@@ -53,7 +59,7 @@ describe("save and reload", () => {
             const original = await loadEditorDocument(`demo-${name}`);
             const store = createEditorStore(original);
             addContent(store);
-            expect(await createSaver(store)()).toBe("saved");
+            await saveOnce(store);
 
             const reloaded = await loadEditorDocument(`demo-${name}`);
             expect(reloaded.revision).toBe(original.revision + 1);
@@ -87,8 +93,9 @@ describe("save and reload", () => {
         const second = createEditorStore(await demo.loadDocument("demo-x"));
         addContent(first);
         addContent(second);
-        expect(await createSaver(first)()).toBe("saved");
-        expect(await createSaver(second)()).toBe("failed");
+        await saveOnce(first);
+        await saveOnce(second);
+        expect(second.getState().saveProblem?.kind).toBe("conflict");
         expect(second.getState().document.pages).toHaveLength(3);
         expect((await demo.loadDocument("demo-x")).revision).toBe(2);
     });

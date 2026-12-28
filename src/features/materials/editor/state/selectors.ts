@@ -213,10 +213,18 @@ export type SaveStatus = {
 
 /** Text follows Figma "06 Validation & Save States". */
 export function saveStatus(
-    state: Pick<EditorState, "saving" | "document" | "savedDocument">,
+    state: Pick<
+        EditorState,
+        "saving" | "document" | "savedDocument" | "saveProblem"
+    >,
     issues: EditorIssue[]
 ): SaveStatus {
     if (state.saving) return { tone: "saving", text: "儲存中⋯" };
+    const problem = state.saveProblem?.kind;
+    if (problem === "conflict")
+        return { tone: "blocked", text: "教材已被其他人修改，尚未儲存" };
+    if (problem === "unconfirmed")
+        return { tone: "blocked", text: "需要確認上次的儲存結果" };
     if (state.document === state.savedDocument)
         return { tone: "saved", text: "已儲存至伺服器" };
     const blocking = savingIssues(issues);
@@ -233,5 +241,8 @@ export function saveStatus(
             tone: "blocked",
             text: `有 ${blocking.length} 個問題，修正後才會儲存`,
         };
+    if (problem === "retrying")
+        return { tone: "pending", text: "暫時無法儲存，會自動重試" };
+    if (problem === "rejected") return { tone: "blocked", text: "儲存失敗" };
     return { tone: "pending", text: "有未儲存的變更" };
 }

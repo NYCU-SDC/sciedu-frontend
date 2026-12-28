@@ -47,6 +47,7 @@ describe("editor requests", () => {
                 {
                     method: "POST",
                     idempotencyKey: "key-1",
+                    signal: expect.any(AbortSignal),
                     body: JSON.stringify({ content: "內容" }),
                 },
             ],
@@ -55,6 +56,7 @@ describe("editor requests", () => {
                 {
                     method: "POST",
                     idempotencyKey: "key-2",
+                    signal: expect.any(AbortSignal),
                     body: JSON.stringify({ type: "TEXT", content: "題幹" }),
                 },
             ],

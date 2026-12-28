@@ -214,6 +214,17 @@
     min-width: 0;
 }
 
+/* Same columns as the student image gallery. */
+.images {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.35rem;
+}
+
+.images[data-image-count="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .child {
     position: relative;
     /* Above the card's own overlay, so its parts can be picked. */

@@ -368,6 +368,34 @@ describe("reading card panel", () => {
         expect(hint()).toBeTruthy();
     });
 
+    it("puts adjacent images side by side, and before the simulation when split", () => {
+        const document = exampleDocument();
+        const [page] = document.pages;
+        const group = page.presentation.nodes[0];
+        if (group.kind !== "reading-group") throw new Error("unexpected node");
+        const image = group.children.find((child) => child.kind === "image")!;
+        const block = page.blocks.find(({ id }) => id === image.blockId)!;
+        page.blocks.push({ ...block, id: "block-2" });
+        group.children.push(
+            { kind: "simulation", id: "sim-1", simulationId: "ccm-heart-v1" },
+            { ...image, id: "image-2", blockId: "block-2" }
+        );
+        open(document);
+        const item = (name: string) => button(`選取圖文卡${name}`);
+        const row = () =>
+            item("第 2 項：圖片").closest("[data-image-count]") as HTMLElement;
+        // Stacked keeps the order: the simulation separates the images.
+        expect(row()).toBeNull();
+
+        fireEvent.click(screen.getByLabelText("左右分欄"));
+        expect(row().dataset.imageCount).toBe("2");
+        expect(row().contains(item("第 4 項：圖片"))).toBe(true);
+        expect(
+            row().compareDocumentPosition(item("第 3 項：模擬")) &
+                Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy();
+    });
+
     it("allows one simulation and offers it again once removed", () => {
         openCard();
         const add = () => button("模擬");

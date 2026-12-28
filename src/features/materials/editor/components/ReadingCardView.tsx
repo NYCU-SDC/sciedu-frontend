@@ -85,10 +85,22 @@ function ChildContent({
     }
 }
 
+/** Images next to each other share a row, as on the student page. */
+function groupImages(children: ReadingChildNode[]): ReadingChildNode[][] {
+    const groups: ReadingChildNode[][] = [];
+    for (const child of children) {
+        const last = groups.at(-1);
+        if (child.kind === "image" && last?.[0].kind === "image")
+            last.push(child);
+        else groups.push([child]);
+    }
+    return groups;
+}
+
 /**
  * Same arrangement as the student page. Stacked follows the order of the
- * children; split puts texts on the left, images and the simulation on the
- * right.
+ * children; split puts texts on the left, images and then the simulation on
+ * the right.
  */
 export default function ReadingCardView({
     page,
@@ -100,7 +112,10 @@ export default function ReadingCardView({
     const { state, store, issues } = useEditor();
     const invalid = new Set(savingIssues(issues).map((issue) => issue.childId));
     const texts = node.children.filter((child) => child.kind === "text");
-    const visuals = node.children.filter((child) => child.kind !== "text");
+    const visuals = [
+        ...node.children.filter((child) => child.kind === "image"),
+        ...node.children.filter((child) => child.kind === "simulation"),
+    ];
     const split =
         page.presentation.layout.reading === "split" &&
         texts.length > 0 &&
@@ -142,7 +157,19 @@ export default function ReadingCardView({
         >
             {columns.map((column, index) => (
                 <div key={index} className={styles.stack}>
-                    {column.map(renderChild)}
+                    {groupImages(column).map((group) =>
+                        group.length === 1 ? (
+                            renderChild(group[0])
+                        ) : (
+                            <div
+                                key={group[0].id}
+                                className={styles.images}
+                                data-image-count={group.length}
+                            >
+                                {group.map(renderChild)}
+                            </div>
+                        )
+                    )}
                 </div>
             ))}
         </div>

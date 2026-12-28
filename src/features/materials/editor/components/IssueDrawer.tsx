@@ -1,4 +1,4 @@
-import { Badge, Drawer } from "@mantine/core";
+import { Alert, Badge, Drawer } from "@mantine/core";
 import { Check, ChevronRight } from "lucide-react";
 import type { PageInput } from "../../types";
 import { useEditor } from "../EditorContext";
@@ -75,10 +75,13 @@ function IssueGroup({
 /** Stays open while the author works through the list. */
 export default function IssueDrawer({
     opened,
+    publishing,
     onClose,
     onOpenInfo,
 }: {
     opened: boolean;
+    /** Opened because the author tried to publish. */
+    publishing: boolean;
     onClose: () => void;
     onOpenInfo: () => void;
 }) {
@@ -103,6 +106,11 @@ export default function IssueDrawer({
             closeButtonProps={{ "aria-label": "關閉問題清單" }}
             classNames={{ content: styles.drawer, title: styles.title }}
         >
+            {publishing && issues.length > 0 && (
+                <Alert color="red" radius="md" mb="sm" role="alert">
+                    發布前請先修正以下問題。
+                </Alert>
+            )}
             <p className={styles.hint}>點選問題會跳到對應的頁面與內容。</p>
             {issues.length === 0 && (
                 <Badge

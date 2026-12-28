@@ -1,7 +1,15 @@
 import { api } from "../../../../shared/utils/api";
 import { isAdminDemoMode } from "../../../admin/services/adminRepository";
-import { fetchEditorDocument } from "../../../admin/services/courseRepository";
-import type { EditorDocument, SaveDocumentRequest } from "../../types";
+import {
+    fetchEditorDocument,
+    type CourseWriteResult,
+} from "../../../admin/services/courseRepository";
+import type {
+    CopyCourseRequest,
+    EditorDocument,
+    Revision,
+    SaveDocumentRequest,
+} from "../../types";
 import type { EditorQuestion } from "../state/editorState";
 
 /*
@@ -104,6 +112,38 @@ export async function saveEditorDocument(
     if (demo) return demo.saveDocument(courseId, request);
     return api<EditorDocument>(`/api/courses/${courseId}/editor`, {
         method: "PUT",
+        idempotencyKey,
+        signal: timeout(),
+        body: JSON.stringify(request),
+    });
+}
+
+/** PUT /api/courses/{id}/status */
+export async function publishCourse(
+    courseId: string,
+    expectedRevision: Revision,
+    idempotencyKey: string
+): Promise<Pick<CourseWriteResult, "revision" | "status" | "warnings">> {
+    const demo = await loadDemo();
+    if (demo) return demo.publishCourse(courseId, expectedRevision);
+    return api<CourseWriteResult>(`/api/courses/${courseId}/status`, {
+        method: "PUT",
+        idempotencyKey,
+        signal: timeout(),
+        body: JSON.stringify({ status: "PUBLISHED", expectedRevision }),
+    });
+}
+
+/** POST /api/courses/{id}/copies */
+export async function copyCourse(
+    courseId: string,
+    request: CopyCourseRequest,
+    idempotencyKey: string
+): Promise<EditorDocument> {
+    const demo = await loadDemo();
+    if (demo) return demo.copyCourse(courseId, request);
+    return api<EditorDocument>(`/api/courses/${courseId}/copies`, {
+        method: "POST",
         idempotencyKey,
         signal: timeout(),
         body: JSON.stringify(request),

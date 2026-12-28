@@ -106,6 +106,8 @@ describe("createLocalCopy", () => {
         expect(vi.mocked(createQuestion).mock.calls[0][0].options).toEqual(
             question.options
         );
-        expect(warnings).toHaveLength(1);
+        expect(warnings.map(({ code }) => code)).toEqual([
+            "CORRECT_ANSWER_NOT_COPIED",
+        ]);
     });
 });

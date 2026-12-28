@@ -1,7 +1,9 @@
 import { ApiError } from "../../../../shared/utils/api";
 import { problemMessage } from "../../../../shared/utils/problemMessage";
 import { materialEditorExamples } from "../../fixtures/materialEditor";
+import { toDocumentInput } from "../../document";
 import type {
+    CopyCourseRequest,
     DocumentInput,
     EditorDocument,
     QuestionResource,
@@ -165,16 +167,56 @@ export async function uploadImage(file: File): Promise<{ id: string }> {
     return respond({ id }, 800);
 }
 
+function expectRevision(courseId: string, expected: number) {
+    const current = documents.get(courseId);
+    if (current && current.revision !== expected) {
+        const type = "urn:sciedu:problem:REVISION_CONFLICT";
+        throw new ApiError(problemMessage(type, 409), 409, { type });
+    }
+    return current;
+}
+
 export async function saveDocument(
     courseId: string,
     { expectedRevision, document }: SaveDocumentRequest
 ): Promise<EditorDocument> {
-    const current = documents.get(courseId);
-    if (current && current.revision !== expectedRevision) {
-        const type = "urn:sciedu:problem:REVISION_CONFLICT";
-        throw new ApiError(problemMessage(type, 409), 409, { type });
-    }
-    const saved = toEditorDocument(courseId, document, expectedRevision + 1);
+    const current = expectRevision(courseId, expectedRevision);
+    const saved = {
+        ...toEditorDocument(courseId, document, expectedRevision + 1),
+        status: current?.status ?? "DRAFT",
+    };
     documents.set(courseId, saved);
     return respond(saved, 500);
+}
+
+export async function publishCourse(
+    courseId: string,
+    expectedRevision: number
+): Promise<Pick<EditorDocument, "revision" | "status" | "warnings">> {
+    const current = expectRevision(courseId, expectedRevision);
+    if (!current) throw new ApiError(problemMessage(undefined, 404), 404);
+    const published: EditorDocument = {
+        ...current,
+        status: "PUBLISHED",
+        revision: expectedRevision + 1,
+    };
+    documents.set(courseId, published);
+    return respond(published, 500);
+}
+
+/** The copy shares its page IDs with the source, which only matters here. */
+export async function copyCourse(
+    courseId: string,
+    { expectedSourceRevision, code, title }: CopyCourseRequest
+): Promise<EditorDocument> {
+    const source = expectRevision(courseId, expectedSourceRevision);
+    if (!source) throw new ApiError(problemMessage(undefined, 404), 404);
+    const id = crypto.randomUUID();
+    const copy = toEditorDocument(
+        id,
+        { ...toDocumentInput(source), code, title },
+        1
+    );
+    documents.set(id, copy);
+    return respond(copy, 500);
 }

@@ -26,14 +26,18 @@ import { ApiError } from "../../../shared/utils/api";
 import MaterialEditor from "./MaterialEditor";
 import { createLocalCopy } from "./services/localCopy";
 import {
+    copyCourse,
     loadEditorDocument,
+    publishCourse,
     saveEditorDocument,
     uploadMaterialImage,
 } from "./services/editorRepository";
 import { exampleDocument } from "./testDocuments";
 
 vi.mock("./services/editorRepository", () => ({
+    copyCourse: vi.fn(),
     loadEditorDocument: vi.fn(),
+    publishCourse: vi.fn(),
     createText: vi.fn(),
     createQuestion: vi.fn(),
     uploadMaterialImage: vi.fn(),
@@ -816,11 +820,130 @@ describe("saving and leaving", () => {
     });
 });
 
+describe("publishing", () => {
+    it("opens the issue list instead when something must be fixed", async () => {
+        open();
+        fireEvent.click(button("新增頁面"));
+        fireEvent.click(button("發布"));
+        const drawer = await screen.findByRole("dialog", { name: "問題清單" });
+        expect(within(drawer).getByRole("alert").textContent).toBe(
+            "發布前請先修正以下問題。"
+        );
+        expect(within(drawer).getByText("這頁還沒有內容")).toBeTruthy();
+        expect(publishCourse).not.toHaveBeenCalled();
+    });
+
+    it("asks first, then shows the new status and warnings", async () => {
+        vi.mocked(publishCourse).mockResolvedValue({
+            status: "PUBLISHED",
+            revision: 2,
+            warnings: [{ code: "PRESET_REMOVED", message: "english" }],
+        });
+        open();
+        fireEvent.click(button("發布"));
+        expect(publishCourse).not.toHaveBeenCalled();
+        fireEvent.click(
+            await screen.findByRole("button", { name: "確認發布" })
+        );
+        expect(await screen.findByText(/AI 設定已下架/)).toBeTruthy();
+        fireEvent.click(button("知道了"));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(button("已發布")).toHaveProperty("disabled", true);
+    });
+
+    it("keeps the draft and explains a refusal", async () => {
+        vi.mocked(publishCourse).mockRejectedValue(
+            new ApiError("教材版面設定有誤", 422)
+        );
+        open();
+        fireEvent.click(button("發布"));
+        fireEvent.click(
+            await screen.findByRole("button", { name: "確認發布" })
+        );
+        expect((await screen.findByRole("alert")).textContent).toContain(
+            "教材版面設定有誤"
+        );
+        expect(button("再試一次")).toBeTruthy();
+    });
+
+    it("loads the latest version when the course has moved on", async () => {
+        const latest = exampleDocument("general", { revision: 7 });
+        vi.mocked(loadEditorDocument).mockResolvedValue(latest);
+        vi.mocked(publishCourse).mockRejectedValue(
+            new ApiError("x", 409, {
+                type: "urn:sciedu:problem:REVISION_CONFLICT",
+            })
+        );
+        open();
+        fireEvent.click(button("發布"));
+        fireEvent.click(
+            await screen.findByRole("button", { name: "確認發布" })
+        );
+        await waitFor(() => expect(onReload).toHaveBeenCalledWith(latest));
+    });
+});
+
 describe("read-only course", () => {
+    it("copies it to a new draft and says what was not copied", async () => {
+        const copy = exampleDocument("general", {
+            id: "new-course",
+            warnings: [
+                { code: "CORRECT_ANSWER_NOT_COPIED", message: "english" },
+            ],
+        });
+        vi.mocked(copyCourse)
+            .mockRejectedValueOnce(new ApiError("x", 409))
+            .mockResolvedValueOnce(copy);
+        open(readOnlyDocument());
+        fireEvent.click(button("複製成新草稿"));
+        const code = await screen.findByLabelText(/新教材代碼/);
+        fireEvent.click(button("建立副本並開啟"));
+        expect(await screen.findByText(/代碼已被使用/)).toBeTruthy();
+        fireEvent.change(code, { target: { value: "GEN-2" } });
+        fireEvent.click(button("建立副本並開啟"));
+        await waitFor(() =>
+            expect(onOpenCourse).toHaveBeenCalledWith("new-course")
+        );
+        const [first, second] = vi.mocked(copyCourse).mock.calls;
+        expect(second[0]).toBe("course-1");
+        expect(second[1]).toMatchObject({
+            expectedSourceRevision: 1,
+            code: "GEN-2",
+        });
+        expect(second[2]).not.toBe(first[2]);
+        expect(await screen.findByText(/標準答案沒有一起複製/)).toBeTruthy();
+    });
+
+    it("can go back to the saved version when edits came too late", async () => {
+        const latest = readOnlyDocument();
+        vi.mocked(saveEditorDocument).mockRejectedValue(
+            new ApiError("x", 409, {
+                type: "urn:sciedu:problem:COURSE_NOT_EDITABLE",
+            })
+        );
+        vi.mocked(loadEditorDocument).mockResolvedValue(latest);
+        open();
+        fireEvent.change(screen.getByLabelText("頁面標題"), {
+            target: { value: "太晚了" },
+        });
+        fireEvent.click(
+            await screen.findByRole(
+                "button",
+                { name: "捨棄我的變更" },
+                { timeout: 3000 }
+            )
+        );
+        expect(onReload).not.toHaveBeenCalled();
+        fireEvent.click(
+            await screen.findByRole("button", { name: "捨棄變更" })
+        );
+        await waitFor(() => expect(onReload).toHaveBeenCalledWith(latest));
+    });
+
     it("explains why and offers no way to change content", async () => {
         open(readOnlyDocument());
         expect(screen.getByText(/已在正式實驗中使用/)).toBeTruthy();
-        expect(button("複製成新草稿")).toHaveProperty("disabled", true);
+        expect(screen.queryByRole("button", { name: "發布" })).toBeNull();
         expect(screen.queryByRole("button", { name: "新增頁面" })).toBeNull();
         expect(
             screen.queryByRole("button", { name: "刪除第 1 頁" })

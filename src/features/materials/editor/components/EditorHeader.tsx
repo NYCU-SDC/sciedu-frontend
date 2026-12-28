@@ -14,9 +14,10 @@ const STATUS_LABELS: Record<CourseStatus, string> = {
 type Props = {
     onBack: () => void;
     onOpenInfo: () => void;
+    onPublish: () => void;
 };
 
-export default function EditorHeader({ onBack, onOpenInfo }: Props) {
+export default function EditorHeader({ onBack, onOpenInfo, onPublish }: Props) {
     const { state, issues } = useEditor();
     const { document, readOnly } = state;
     const status = saveStatus(state, issues);
@@ -71,9 +72,14 @@ export default function EditorHeader({ onBack, onOpenInfo }: Props) {
                 >
                     預覽
                 </Button>
-                <Button disabled title="發布功能即將開放">
-                    發布
-                </Button>
+                {!readOnly && (
+                    <Button
+                        disabled={state.status !== "DRAFT"}
+                        onClick={onPublish}
+                    >
+                        {state.status === "PUBLISHED" ? "已發布" : "發布"}
+                    </Button>
+                )}
             </div>
         </header>
     );

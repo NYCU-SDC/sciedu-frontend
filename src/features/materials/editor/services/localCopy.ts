@@ -1,4 +1,5 @@
 import { newIdempotencyKey } from "../../../../shared/utils/api";
+import type { Warning } from "../../types";
 import { createCourse } from "../../../admin/services/courseRepository";
 import { collectIds, reviveIds, type EditorState } from "../state/editorState";
 import {
@@ -7,10 +8,11 @@ import {
     saveEditorDocument,
 } from "./editorRepository";
 import { withServerIds } from "./localDraft";
+import { createRequestKeys } from "./requestKeys";
 import { unsavedResources } from "./saveQueue";
 
 export type CopyInput = { code: string; title: string };
-export type CopyResult = { courseId: string; warnings: string[] };
+export type CopyResult = { courseId: string; warnings: Warning[] };
 
 /**
  * Save the content on screen as a new draft course, for when it can no longer
@@ -41,14 +43,7 @@ export function createLocalCopy(state: EditorState) {
     );
     const created: Record<string, string> = { ...state.serverIds };
     for (const id of questionIds) delete created[id];
-    // One key per distinct request body.
-    const keys = new Map<string, string>();
-    const keyFor = (body: unknown) => {
-        const text = JSON.stringify(body);
-        const key = keys.get(text) ?? newIdempotencyKey();
-        keys.set(text, key);
-        return key;
-    };
+    const keyFor = createRequestKeys();
     let course: { id: string; revision: number } | null = null;
 
     return async function copy(input: CopyInput): Promise<CopyResult> {
@@ -78,8 +73,10 @@ export function createLocalCopy(state: EditorState) {
         );
         return {
             courseId: course.id,
+            // Questions created again have no correct answer, like the
+            // backend's own copies. The editor cannot tell if they had one.
             warnings: hasChoice
-                ? ["選擇題的標準答案不會一起複製，需要重新設定。"]
+                ? [{ code: "CORRECT_ANSWER_NOT_COPIED", message: "" }]
                 : [],
         };
     };

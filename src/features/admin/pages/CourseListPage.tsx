@@ -42,6 +42,15 @@ function editStatus(course: CourseListItem) {
     return editStatusLabels[course.editBlockedReason ?? "EDITABLE"];
 }
 
+/**
+ * Legacy courses have no presentation, but neither does any course from a
+ * backend without v2 support. That backend also omits editBlockedReason.
+ */
+function courseFormat(course: CourseListItem) {
+    if (isV2Course(course)) return "新版";
+    return course.editBlockedReason === undefined ? "—" : "舊版";
+}
+
 export default function CourseListPage() {
     useDocumentTitle("教材管理");
     const navigate = useNavigate();
@@ -229,9 +238,7 @@ export default function CourseListPage() {
                                                 {editStatus(course)}
                                             </Table.Td>
                                             <Table.Td>
-                                                {isV2Course(course)
-                                                    ? "新版"
-                                                    : "舊版"}
+                                                {courseFormat(course)}
                                             </Table.Td>
                                             <Table.Td>
                                                 {formatShortDateTime(

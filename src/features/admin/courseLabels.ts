@@ -10,15 +10,15 @@ export const editStatusLabels: Record<"EDITABLE" | EditBlockedReason, string> =
 
 /**
  * Text for editor GET failures. The contract gives no problem type for a
- * legacy course that cannot be projected (asked in sciedu-api#30), so every
- * 422 shows the conversion message.
+ * course that cannot be projected (asked in sciedu-api#30), and a new course
+ * can hit it too, so the 422 text does not guess the cause.
  */
 export const editorErrorMessages: Record<number, string> = {
     401: "登入已過期，請重新登入後再開啟教材。",
     403: "你沒有權限編輯這份教材。",
     404: "找不到這份教材，可能已被刪除。",
     413: "這份教材內容太大，無法在編輯器中開啟，請聯絡管理員。",
-    422: "這份舊教材有頁面無法轉換成新版型，請聯絡管理員。",
+    422: "這份教材目前無法在編輯器中開啟，請聯絡管理員。",
 };
 
 export const blockedReasonMessages: Record<EditBlockedReason, string> = {

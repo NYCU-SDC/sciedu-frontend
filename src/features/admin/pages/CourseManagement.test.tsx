@@ -193,7 +193,7 @@ describe("CourseListPage", () => {
         ]);
     });
 
-    it("does not call a course editable when the backend omits the field", async () => {
+    it("does not guess edit status or format when the backend omits the fields", async () => {
         const legacy: Partial<CourseListItem> = course({});
         delete legacy.editable;
         delete legacy.editBlockedReason;
@@ -203,7 +203,8 @@ describe("CourseListPage", () => {
         renderList();
         await screen.findByText("GEN-01");
         expect(screen.queryByText("可編輯")).toBeNull();
-        expect(screen.getByText("—")).toBeTruthy();
+        expect(screen.queryByText("舊版")).toBeNull();
+        expect(screen.getAllByText("—")).toHaveLength(2);
     });
 
     it("sends one request after typing stops", async () => {
@@ -414,7 +415,7 @@ describe("CourseEditorPage", () => {
         [403, "你沒有權限編輯這份教材。"],
         [404, "找不到這份教材，可能已被刪除。"],
         [413, "這份教材內容太大，無法在編輯器中開啟，請聯絡管理員。"],
-        [422, "這份舊教材有頁面無法轉換成新版型，請聯絡管理員。"],
+        [422, "這份教材目前無法在編輯器中開啟，請聯絡管理員。"],
     ])("shows a screen for %i", async (status, message) => {
         vi.mocked(fetchEditorDocument).mockRejectedValue(
             new ApiError("x", status)

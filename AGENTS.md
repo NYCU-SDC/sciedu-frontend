@@ -95,6 +95,8 @@ Defined in `src/routes.tsx`. All pages except `/login` and the DEV-only
 | `/admin`                        | AdminDashboardPage                  | admin (+ role) | edu, dev                    |
 | `/admin/experiments[/new]`      | ExperimentList / CreateExperiment   | admin (+ role) | edu, dev                    |
 | `/admin/experiments/:id[/edit]` | ExperimentDetail / CreateExperiment | admin (+ role) | edu, dev                    |
+| `/admin/courses`                | CourseListPage                      | admin (+ role) | edu, dev                    |
+| `/admin/courses/:courseId/edit` | CourseEditorPage                    | admin (+ role) | edu, dev                    |
 | `/chat`, `/chat/:chatID`        | NewChatPage / ChatConversationPage  | chat           | llm, dev                    |
 | `/chat-preview[/course]`        | ChatPreview (mock data)             | chat           | DEV + `VITE_CHAT_MODE=mock` |
 

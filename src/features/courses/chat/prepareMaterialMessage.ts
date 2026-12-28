@@ -60,6 +60,16 @@ function materialPageInfo(page: CoursePageRequest): MaterialPageInfo | null {
     return null;
 }
 
+/**
+ * Legacy pages must have figure and simulation descriptions; none means the
+ * page is misconfigured. v2 pages may save an empty list on purpose.
+ */
+function contextTextIdsOf(page: CoursePageRequest): string[] | null {
+    const ids = page.contextTextIds;
+    if (!ids) return null;
+    return ids.length > 0 || page.request.type === "document" ? ids : null;
+}
+
 type Input = {
     practice?: boolean;
     definition: CourseDefinition;
@@ -111,11 +121,12 @@ export async function prepareMaterialMessage(
     };
     const readBody = async (ids: string[]) =>
         (await Promise.all(ids.map(readText))).join("\n\n");
-    if (!page.contextTextIds?.length)
+    const contextTextIds = contextTextIdsOf(page);
+    if (!contextTextIds)
         throw new Error("教材缺少圖說與模擬說明，無法建立完整討論內容。");
     const [body, descriptions, questions, materialPages] = await Promise.all([
         readBody(info.bodyTextIds),
-        Promise.all(page.contextTextIds.map(readText)),
+        Promise.all(contextTextIds.map(readText)),
         Promise.all(
             definition.pages.flatMap(
                 (p) =>
@@ -184,7 +195,8 @@ export async function prepareMaterialMessage(
             ? Promise.all(
                   definition.pages.map(async (p) => {
                       const pageInfo = materialPageInfo(p);
-                      if (!pageInfo?.stage || !p.contextTextIds?.length)
+                      const pageTextIds = contextTextIdsOf(p);
+                      if (!pageInfo?.stage || !pageTextIds)
                           throw new Error("教材分頁說明不完整，尚未送出討論。");
                       return {
                           id: p.pageId ?? String(p.pageIndex),
@@ -194,7 +206,7 @@ export async function prepareMaterialMessage(
                           simulationId: pageInfo.simulationId,
                           body: await readBody(pageInfo.bodyTextIds),
                           descriptions: await Promise.all(
-                              p.contextTextIds.map(readText)
+                              pageTextIds.map(readText)
                           ),
                       };
                   })

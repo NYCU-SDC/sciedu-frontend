@@ -271,3 +271,41 @@ it.each(["ccm-heart-and-blood", "ccm-heart-and-blood-v2"])(
         );
     }
 );
+
+it.each([ARGUMENTATION_CODE, "ccm-heart-and-blood"])(
+    "%s v2 pages may have no figure descriptions, legacy pages may not",
+    async (code) => {
+        const data = input();
+        const documentPage: CoursePageRequest = {
+            ...page,
+            contextTextIds: [],
+            request: {
+                type: "document",
+                stage: "ccm-observation",
+                mentalSet: null,
+                notice: null,
+                preview: false,
+                chatEnabled: true,
+                layout: { reading: "stacked", questions: "column" },
+                reading: [{ kind: "text", id: "t", textId: "body" }],
+                answerReference: null,
+                questions: [],
+            },
+        };
+        data.definition = { ...definition, code, pages: [documentPage] };
+        data.page = documentPage;
+        const { snapshot } = decodeMaterialMessage(
+            await prepareMaterialMessage("help", data)
+        )!.context;
+        expect(snapshot.page).toMatchObject({ body: "body", descriptions: [] });
+
+        data.page = { ...documentPage, contextTextIds: undefined };
+        await expect(prepareMaterialMessage("help", data)).rejects.toThrow(
+            "缺少圖說"
+        );
+        data.page = { ...page, contextTextIds: [] };
+        await expect(prepareMaterialMessage("help", data)).rejects.toThrow(
+            "缺少圖說"
+        );
+    }
+);

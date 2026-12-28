@@ -14,6 +14,7 @@ import {
     resolveDocumentAnswerReferences,
     type AnswerRow,
 } from "./answerReferences";
+import { documentSimulationId } from "./documentPage";
 import { prepareMaterialMessage } from "../chat/prepareMaterialMessage";
 import {
     backendEnvironment,
@@ -229,9 +230,11 @@ export default function CoursePlayer({
         useState<CCMSimulationStates>({
             ...defaultCCMStates(
                 definition.pages.map((page) =>
-                    page.request.type === "material"
-                        ? page.request.presentation?.simulationId
-                        : undefined
+                    page.request.type === "document"
+                        ? documentSimulationId(page.request)
+                        : page.request.type === "material"
+                          ? page.request.presentation?.simulationId
+                          : undefined
                 )
             ),
             ...restored?.ccmSimulationStates,

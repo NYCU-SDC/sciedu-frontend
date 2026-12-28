@@ -24,6 +24,8 @@ import RequireAdminRole from "./features/admin/components/RequireAdminRole";
 import ExperimentListPage from "./features/admin/pages/ExperimentListPage";
 import ExperimentDetailPage from "./features/admin/pages/ExperimentDetailPage";
 import CreateExperimentPage from "./features/admin/pages/CreateExperimentPage";
+import CourseListPage from "./features/admin/pages/CourseListPage";
+import CourseEditorPage from "./features/admin/pages/CourseEditorPage";
 
 const APP_MODE: "edu" | "llm" | "dev" = import.meta.env.VITE_APP_MODE;
 
@@ -133,6 +135,26 @@ const adminRoutes: RouteObject[] = [
             </RequireAuth>
         ),
     },
+    {
+        path: "/admin/courses",
+        element: (
+            <RequireAuth>
+                <RequireAdminRole>
+                    <CourseListPage />
+                </RequireAdminRole>
+            </RequireAuth>
+        ),
+    },
+    {
+        path: "/admin/courses/:courseId/edit",
+        element: (
+            <RequireAuth>
+                <RequireAdminRole>
+                    <CourseEditorPage />
+                </RequireAdminRole>
+            </RequireAuth>
+        ),
+    },
 ];
 
 const enableChatRoutes = ["llm", "dev"].includes(APP_MODE);
@@ -203,6 +225,16 @@ export const router = createBrowserRouter([
               {
                   path: "/admin/experiments/:experimentId/edit",
                   element: <CreateExperimentPage />,
+                  errorElement: <RouteErrorBoundary />,
+              },
+              {
+                  path: "/admin/courses",
+                  element: <CourseListPage />,
+                  errorElement: <RouteErrorBoundary />,
+              },
+              {
+                  path: "/admin/courses/:courseId/edit",
+                  element: <CourseEditorPage />,
                   errorElement: <RouteErrorBoundary />,
               },
           ]

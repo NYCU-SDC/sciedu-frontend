@@ -15,7 +15,7 @@ import { roleLabels } from "../formatters";
 import type { User } from "../types";
 import styles from "./AdminSidebar.module.css";
 
-export type AdminSection = "overview" | "experiments" | "people";
+export type AdminSection = "overview" | "experiments" | "courses" | "people";
 
 type Props = {
     currentUser: User;
@@ -38,7 +38,12 @@ const navigationItems: NavigationItem[] = [
         section: "experiments",
         path: "/admin/experiments",
     },
-    { label: "教材管理（未開放）", icon: BookOpen },
+    {
+        label: "教材管理",
+        icon: BookOpen,
+        section: "courses",
+        path: "/admin/courses",
+    },
     {
         label: "人員管理",
         icon: Users,
@@ -50,6 +55,7 @@ const navigationItems: NavigationItem[] = [
 
 function getActiveSection(pathname: string, search: string): AdminSection {
     if (pathname.startsWith("/admin/experiments")) return "experiments";
+    if (pathname.startsWith("/admin/courses")) return "courses";
     if (new URLSearchParams(search).get("section") === "people") {
         return "people";
     }

@@ -89,6 +89,27 @@
         min-height: 20rem;
     }
 
+    /*
+     * Simulation heights use flex-basis, not height: an expanded simulation is
+     * position: fixed, and a height here would stop it from filling the screen.
+     */
+    .stacked .visual > section {
+        flex: 0 0 36rem;
+    }
+
+    /* Image and simulation in one column: keep both readable and scroll. */
+    .split .visual:has(> div + section) {
+        overflow-y: auto;
+    }
+
+    .split .visual:has(> div + section) > div {
+        flex: 0 0 14rem;
+    }
+
+    .split .visual > div + section {
+        flex: 0 0 24rem;
+    }
+
     /* Beats Material .combinedSection .questionList > *, which sizes to text. */
     .stackedSection .questionsRow > * {
         flex: 1 1 0;

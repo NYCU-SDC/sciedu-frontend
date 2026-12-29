@@ -7,6 +7,7 @@ import type {
     PageLayout,
     PageNode,
     PagePresentation,
+    PresetId,
     QuestionInput,
     QuestionNode,
     ReadingChildNode,
@@ -23,6 +24,7 @@ import {
 } from "./editorState";
 import {
     answerReference,
+    currentPreset,
     excerpt,
     findNode,
     findPage,
@@ -179,6 +181,15 @@ export function updateCourseInfo(
     };
 }
 
+/** One preset serves every chat page of the course. */
+export function setPreset(
+    state: EditorState,
+    presetId: PresetId | null
+): Change | null {
+    if (presetId === currentPreset(state)) return null;
+    return { document: { ...state.document, presetId } };
+}
+
 // ---------------------------------------------------------------------------
 // Pages
 // ---------------------------------------------------------------------------
@@ -268,7 +279,7 @@ export function setPageTitle(
     };
 }
 
-/** Advanced page settings. Chat fields are left out on purpose: they stay as loaded. */
+/** Advanced page settings. See `setChatEnabled` for the chat. */
 export type PageSettings = Partial<
     Pick<
         PagePresentation,
@@ -286,6 +297,23 @@ export function updatePageSettings(
             ...page,
             presentation: { ...page.presentation, ...settings },
         })),
+    };
+}
+
+/** Turning the chat off keeps its other settings for when it is turned on again. */
+export function setChatEnabled(
+    state: EditorState,
+    pageId: string,
+    chatEnabled: boolean
+): Change | null {
+    const page = findPage(state.document, pageId);
+    if (!page || page.presentation.chatEnabled === chatEnabled) return null;
+    return {
+        document: replacePage(state.document, pageId, (current) => ({
+            ...current,
+            presentation: { ...current.presentation, chatEnabled },
+        })),
+        undoMessage: chatEnabled ? "已開啟 LLM 聊天" : "已關閉聊天",
     };
 }
 

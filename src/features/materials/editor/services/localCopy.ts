@@ -1,7 +1,8 @@
-import { newIdempotencyKey } from "../../../../shared/utils/api";
+import { ApiError, newIdempotencyKey } from "../../../../shared/utils/api";
 import type { Warning } from "../../types";
 import { createCourse } from "../../../admin/services/courseRepository";
 import { collectIds, reviveIds, type EditorState } from "../state/editorState";
+import { currentPreset } from "../state/selectors";
 import {
     createQuestion,
     createText,
@@ -27,7 +28,12 @@ export type CopyResult = { courseId: string; warnings: Warning[] };
  * change, so they are shared.
  */
 export function createLocalCopy(state: EditorState) {
-    const { document } = reviveIds(state.document, collectIds(state.document));
+    const {
+        document: { presetId: __choice, ...document },
+    } = reviveIds(state.document, collectIds(state.document));
+    // A new course has no preset yet, so an unchanged one must be sent too.
+    let presetId = currentPreset(state);
+    let presetRefused = false;
     const questionIds = new Set(
         document.pages.flatMap((page) =>
             page.blocks
@@ -59,25 +65,45 @@ export function createLocalCopy(state: EditorState) {
         for (const [id, key] of questionKeys)
             created[id] ??= (await createQuestion(state.questions[id], key)).id;
 
-        const request = {
-            expectedRevision: course.revision,
-            document: {
-                ...withServerIds(document, created),
-                code,
-                title,
-            },
+        const { id: courseId, revision } = course;
+        const save = () => {
+            const request = {
+                expectedRevision: revision,
+                document: {
+                    ...withServerIds(document, created),
+                    code,
+                    title,
+                    ...(presetId ? { presetId } : {}),
+                },
+            };
+            return saveEditorDocument(courseId, request, keyFor(request));
         };
-        await saveEditorDocument(course.id, request, keyFor(request));
+        try {
+            await save();
+        } catch (error) {
+            // The course may be locked here, so nobody could choose another
+            // preset first. Better a copy without one than no copy.
+            if (
+                !presetId ||
+                !(error instanceof ApiError) ||
+                error.type !== "urn:sciedu:problem:PRESET_NOT_AVAILABLE"
+            )
+                throw error;
+            presetId = null;
+            presetRefused = true;
+            await save();
+        }
         const hasChoice = [...questionIds].some(
             (id) => state.questions[id].type === "CHOICE"
         );
         return {
-            courseId: course.id,
-            // Questions created again have no correct answer, like the
-            // backend's own copies. The editor cannot tell if they had one.
-            warnings: hasChoice
-                ? [{ code: "CORRECT_ANSWER_NOT_COPIED", message: "" }]
-                : [],
+            courseId,
+            warnings: [
+                // Questions created again have no correct answer, like the
+                // backend's own copies. The editor cannot tell if they had one.
+                ...(hasChoice ? ["CORRECT_ANSWER_NOT_COPIED"] : []),
+                ...(presetRefused ? ["PRESET_NOT_COPIED"] : []),
+            ].map((code) => ({ code, message: "" })),
         };
     };
 }

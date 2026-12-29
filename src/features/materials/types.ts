@@ -43,6 +43,9 @@ export type CoursePresentation = {
     chatAppearance: ChatAppearance | null;
 };
 
+/** GET /api/chat/presets */
+export type ChatPreset = { id: PresetId; description: string };
+
 export type PresetAvailability = "AVAILABLE" | "REMOVED" | "UNKNOWN";
 
 export type PresetState =

@@ -11,6 +11,7 @@ import type { PageInput, PageLayout, Stage } from "../../types";
 import { LIMITS } from "../../validation";
 import { useEditor } from "../EditorContext";
 import {
+    setChatEnabled,
     setLayout,
     setPageTitle,
     updatePageSettings,
@@ -19,6 +20,7 @@ import {
 import { questionNodes, readingGroup } from "../state/selectors";
 import InfoTip from "./InfoTip";
 import { Controls, FieldLabel, Messages } from "./PanelParts";
+import PresetPicker from "./PresetPicker";
 import styles from "./EditorPanel.module.css";
 
 const STAGES: { value: Stage; label: string }[] = [
@@ -54,9 +56,14 @@ export default function PageSettingsPanel({
     const titleIssues = pageIssues.filter((issue) =>
         issue.path.endsWith("/title")
     );
+    const chatIssues = pageIssues.filter((issue) =>
+        issue.path.endsWith("/chatEnabled")
+    );
     const otherIssues = pageIssues.filter(
         (issue) =>
-            !issue.path.endsWith("/title") && issue.severity !== "publish"
+            !titleIssues.includes(issue) &&
+            !chatIssues.includes(issue) &&
+            issue.severity !== "publish"
     );
 
     const changeLayout = (patch: Partial<PageLayout>) =>
@@ -144,23 +151,36 @@ export default function PageSettingsPanel({
                     <h3>
                         聊天
                         <InfoTip about="聊天">
-                            每頁最多開啟一種聊天，頁面列表的標題旁會顯示對應的小圖示。聊天設定目前不能修改。
+                            開啟後，學生在這一頁可以和 AI 對話，由 AI 先開口。AI
+                            會讀到這一頁的文字、圖片說明和模擬設定，以及整份教材的題目和學生自己的回答。
                         </InfoTip>
                     </h3>
                     <SegmentedControl
                         fullWidth
-                        disabled
                         aria-label="聊天"
                         data={[
                             { value: "off", label: "關閉" },
                             { value: "llm", label: "LLM 聊天" },
-                            { value: "peer", label: "同儕聊天" },
+                            {
+                                value: "peer",
+                                label: "同儕聊天",
+                                disabled: true,
+                            },
                         ]}
                         value={presentation.chatEnabled ? "llm" : "off"}
+                        onChange={(value) =>
+                            run((current) =>
+                                setChatEnabled(
+                                    current,
+                                    page.id,
+                                    value === "llm"
+                                )
+                            )
+                        }
                     />
-                    <p className={styles.hint}>
-                        LLM 聊天與同儕聊天的設定尚未開放。
-                    </p>
+                    <p className={styles.hint}>同儕聊天尚未開放。</p>
+                    {presentation.chatEnabled && <PresetPicker />}
+                    <Messages issues={chatIssues} />
                 </section>
             </Controls>
             <section className={styles.section}>

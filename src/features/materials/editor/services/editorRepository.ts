@@ -5,6 +5,7 @@ import {
     type CourseWriteResult,
 } from "../../../admin/services/courseRepository";
 import type {
+    ChatPreset,
     CopyCourseRequest,
     EditorDocument,
     Revision,
@@ -44,6 +45,16 @@ export async function loadEditorDocument(
             blocks: page.blocks ?? [],
         })),
     };
+}
+
+/** GET /api/chat/presets. Fails rather than answer with an incomplete list. */
+export async function listChatPresets(): Promise<ChatPreset[]> {
+    const demo = await loadDemo();
+    if (demo) return demo.listChatPresets();
+    const { items } = await api<{ items: ChatPreset[] }>("/api/chat/presets", {
+        signal: timeout(),
+    });
+    return items;
 }
 
 /** POST /api/content/text */

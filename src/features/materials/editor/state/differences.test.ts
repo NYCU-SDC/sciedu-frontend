@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exampleDocument } from "../testDocuments";
-import { movePage, setPageTitle, setText } from "./commands";
+import { movePage, setPageTitle, setPreset, setText } from "./commands";
 import { compareDocuments } from "./differences";
 import { createEditorStore } from "./editorStore";
 
@@ -50,6 +50,26 @@ describe("compareDocuments", () => {
         ]);
         expect(pages[0].parts[1].mine).toContain("我的文字");
         expect(pages[0].parts[1].theirs).toContain("共用的說明文字");
+    });
+
+    it("compares the preset a save would leave behind", () => {
+        const store = createEditorStore(exampleDocument());
+        const latest = exampleDocument("general", {
+            preset: {
+                selection: "SELECTED",
+                presetId: "theirs",
+                availability: "AVAILABLE",
+            },
+        });
+        expect(compareDocuments(store.getState(), latest).course).toEqual([]);
+        store.apply(setPreset(store.getState(), "mine"));
+        expect(compareDocuments(store.getState(), latest).course).toEqual([
+            expect.objectContaining({
+                label: "AI 設定",
+                mine: "mine",
+                theirs: "theirs",
+            }),
+        ]);
     });
 
     it("notices a different order", () => {

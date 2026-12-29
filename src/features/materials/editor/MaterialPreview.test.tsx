@@ -8,6 +8,7 @@ import {
     within,
 } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import {
     afterEach,
@@ -18,7 +19,6 @@ import {
     it,
     vi,
 } from "vitest";
-import { ARGUMENTATION_CODE } from "../../../shared/network/materialChat";
 import type { EditorDocument } from "../types";
 import MaterialEditor from "./MaterialEditor";
 import { exampleDocument } from "./testDocuments";
@@ -29,6 +29,7 @@ vi.mock("@posthog/react", () => ({ usePostHog: () => ({ capture }) }));
 vi.mock("./services/editorRepository", () => ({
     saveEditorDocument: vi.fn(() => new Promise(() => {})),
     createText: vi.fn(() => new Promise(() => {})),
+    listChatPresets: vi.fn(() => new Promise(() => {})),
 }));
 const fetchMock = vi.fn();
 
@@ -74,7 +75,9 @@ function open(course: EditorDocument) {
     );
     render(
         <MantineProvider>
-            <RouterProvider router={router} />
+            <QueryClientProvider client={new QueryClient()}>
+                <RouterProvider router={router} />
+            </QueryClientProvider>
         </MantineProvider>
     );
 }
@@ -152,7 +155,7 @@ describe("student preview", () => {
     });
 
     it("answers chat with a marked example reply", async () => {
-        const course = exampleDocument("general", { code: ARGUMENTATION_CODE });
+        const course = exampleDocument();
         course.pages[0].presentation.chatEnabled = true;
         open(course);
         const student = await preview();

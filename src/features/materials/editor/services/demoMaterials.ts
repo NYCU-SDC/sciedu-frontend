@@ -3,9 +3,11 @@ import { problemMessage } from "../../../../shared/utils/problemMessage";
 import { materialEditorExamples } from "../../fixtures/materialEditor";
 import { toDocumentInput } from "../../document";
 import type {
+    ChatPreset,
     CopyCourseRequest,
     DocumentInput,
     EditorDocument,
+    PresetState,
     QuestionResource,
     Resources,
     SaveDocumentRequest,
@@ -43,6 +45,12 @@ const resources = {
             { url: DEMO_IMAGE, mimeType: "image/png", size: 1024 },
         ],
     ]),
+};
+
+const NO_PRESET: PresetState = {
+    selection: "UNSELECTED",
+    presetId: null,
+    availability: null,
 };
 
 const respond = <T>(value: T, delay = 300) =>
@@ -83,7 +91,10 @@ function toEditorDocument(
     id: string,
     document: DocumentInput,
     revision: number,
-    locked = false
+    {
+        locked = false,
+        preset = NO_PRESET,
+    }: { locked?: boolean; preset?: PresetState } = {}
 ): EditorDocument {
     return {
         schemaVersion: 2,
@@ -94,7 +105,7 @@ function toEditorDocument(
         description: document.description,
         status: "DRAFT",
         presentation: document.presentation,
-        preset: { selection: "UNSELECTED", presetId: null, availability: null },
+        preset,
         pages: document.pages.map((page, displayOrder) => ({
             ...page,
             displayOrder,
@@ -129,11 +140,29 @@ export function loadDocument(courseId: string): Promise<EditorDocument> {
             courseId,
             materialEditorExamples[example].document,
             1,
-            name === "locked"
+            { locked: name === "locked" }
         );
         documents.set(courseId, document);
     }
     return respond(document);
+}
+
+export function listChatPresets(): Promise<ChatPreset[]> {
+    return respond([
+        { id: "demo-teacher", description: "示範：引導學生說明想法的老師" },
+        { id: "demo-peer", description: "示範：和學生一起討論的同學" },
+    ]);
+}
+
+/** Like the backend: omitted keeps the selection, null clears it. */
+function savedPreset(
+    { presetId }: DocumentInput,
+    current: PresetState = NO_PRESET
+): PresetState {
+    if (presetId === undefined) return current;
+    return presetId === null
+        ? NO_PRESET
+        : { selection: "SELECTED", presetId, availability: "AVAILABLE" };
 }
 
 export function createText(content: string): Promise<{ id: string }> {
@@ -182,7 +211,9 @@ export async function saveDocument(
 ): Promise<EditorDocument> {
     const current = expectRevision(courseId, expectedRevision);
     const saved = {
-        ...toEditorDocument(courseId, document, expectedRevision + 1),
+        ...toEditorDocument(courseId, document, expectedRevision + 1, {
+            preset: savedPreset(document, current?.preset),
+        }),
         status: current?.status ?? "DRAFT",
     };
     documents.set(courseId, saved);
@@ -215,7 +246,8 @@ export async function copyCourse(
     const copy = toEditorDocument(
         id,
         { ...toDocumentInput(source), code, title },
-        1
+        1,
+        { preset: source.preset }
     );
     documents.set(id, copy);
     return respond(copy, 500);

@@ -42,6 +42,29 @@ describe("pages", () => {
         expect(store.getState().selection.pageId).toBe(pages()[1].id);
     });
 
+    it("switches the chat of one page and can take it back", () => {
+        const { store, run, pages } = open();
+        const { id } = pages()[0];
+        run((state) => commands.setChatEnabled(state, id, true));
+        expect(
+            pages().map(({ presentation }) => presentation.chatEnabled)
+        ).toEqual([true, false]);
+        expect(commands.setChatEnabled(store.getState(), id, true)).toBeNull();
+        store.undo();
+        expect(pages()[0].presentation.chatEnabled).toBe(false);
+    });
+
+    it("never undoes a preset choice together with another edit", () => {
+        const { store, run } = open();
+        run(commands.addPage);
+        run((state) => commands.setPreset(state, "teacher"));
+        expect(store.getState().document.presetId).toBe("teacher");
+        expect(store.getState().undo).toBeNull();
+        run((state) => commands.setPreset(state, null));
+        expect(store.getState().document.presetId).toBeNull();
+        expect(commands.setPreset(store.getState(), null)).toBeNull();
+    });
+
     it("adds the first page to an empty course", () => {
         const { run, pages } = open("empty");
         run(commands.addPage);

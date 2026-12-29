@@ -113,6 +113,14 @@ export function referencesTo(
     );
 }
 
+/** The course's preset, counting a choice that is not saved yet. */
+export function currentPreset({
+    document,
+    presetId,
+}: Pick<EditorState, "document" | "presetId">): string | null {
+    return document.presetId !== undefined ? document.presetId : presetId;
+}
+
 export type EditorIssue = ValidationIssue & {
     pageId: string | null;
     nodeId: string | null;

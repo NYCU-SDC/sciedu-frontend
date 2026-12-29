@@ -14,6 +14,9 @@ function show(patch: Partial<CourseChatController>) {
         messages: [],
         busy: false,
         creating: false,
+        looking: false,
+        unavailable: false,
+        restartDisabled: false,
         startupUncertain: false,
         draft: "",
         setDraft: vi.fn(),
@@ -56,4 +59,13 @@ it("shows a failed opening once, with a retry button", () => {
 it("offers the opening for a saved chat without messages", () => {
     show({ canKickoff: true });
     expect(screen.getByRole("button", { name: "請 AI 開始對話" })).toBeTruthy();
+});
+it("blocks input and restarting while the chat cannot be used", () => {
+    show({ unavailable: true, restartDisabled: true, draft: "還沒送出" });
+    const box = screen.getByRole("textbox") as HTMLTextAreaElement;
+    expect(box.disabled).toBe(true);
+    expect(box.value).toBe("還沒送出");
+    expect((screen.getByTitle("重新開始") as HTMLButtonElement).disabled).toBe(
+        true
+    );
 });

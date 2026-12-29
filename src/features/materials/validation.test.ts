@@ -802,6 +802,27 @@ describe("validateDocument rules", () => {
             expect(codesOf(chat, "publish", context)).toEqual([]);
         });
 
+        it("requires a description for images the AI should know about", () => {
+            const chatWithImage =
+                (alt: string, contextTextIds: string[] = []) =>
+                (doc: DocumentInput) => {
+                    for (const { presentation } of doc.pages) {
+                        presentation.chatEnabled = true;
+                        presentation.contextTextIds = contextTextIds;
+                        for (const node of presentation.nodes)
+                            if (node.kind === "reading-group")
+                                for (const child of node.children)
+                                    if (child.kind === "image") child.alt = alt;
+                    }
+                };
+            const missing = "PUBLISH_IMAGE_DESCRIPTION_REQUIRED";
+            expect(codesOf(chatWithImage(" "), "publish")).toContain(missing);
+            expect(codesOf(chatWithImage(" "), "save")).not.toContain(missing);
+            expect(codesOf(chatWithImage("燈"), "publish")).not.toContain(
+                missing
+            );
+        });
+
         it("uses the presetId in the document over the context", () => {
             expect(
                 codesOf((doc) => {

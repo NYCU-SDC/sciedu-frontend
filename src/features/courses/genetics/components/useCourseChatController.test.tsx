@@ -13,11 +13,13 @@ import { ApiError } from "../../../../shared/utils/api";
 import {
     createChat,
     createMessage,
+    findCourseChat,
     getChat,
 } from "../../../../shared/network/chat";
 vi.mock("../../../../shared/network/chat", () => ({
     createChat: vi.fn(),
     createMessage: vi.fn(),
+    findCourseChat: vi.fn(),
     getChat: vi.fn(),
     openStream: vi.fn(() => () => {}),
     CHAT_HISTORY_QUERY_KEY: ["history"],
@@ -350,4 +352,153 @@ it("a late read of the empty chat does not hide the opening", async () => {
     read({ id, title: "", createdAt: "now", updatedAt: "now", messages: [] });
     await settle();
     expect(result.current.messages).toHaveLength(2);
+});
+
+const courseContext = {
+    experimentId: "exp",
+    courseId: "course",
+    pageId: "page",
+};
+const openBoundPage = (
+    prepare: ReturnType<typeof prepareOpening> = prepareOpening()
+) =>
+    renderHook(
+        () => useCourseChatController(scope, "教材", true, prepare, true, true),
+        { wrapper }
+    );
+const problem = (type: string, status: number) =>
+    new ApiError("問題", status, { type: `urn:sciedu:problem:${type}` });
+const chatWith = (messages: Awaited<ReturnType<typeof getChat>>["messages"]) =>
+    vi.mocked(getChat).mockResolvedValue({
+        id,
+        title: "",
+        createdAt: "now",
+        updatedAt: "now",
+        messages,
+    });
+const savedTurn = [
+    {
+        id: "u0",
+        content: "old question",
+        role: "user" as const,
+        status: "completed" as const,
+        createdAt: "now",
+    },
+    {
+        id: "r0",
+        content: "old reply",
+        role: "assistant" as const,
+        previousID: "u0",
+        status: "completed" as const,
+        createdAt: "now",
+    },
+];
+
+it("a bound page continues the backend's chat and ignores browser storage", async () => {
+    saveCourseChat(scope, "a3000000-0000-4000-8000-000000000009");
+    vi.mocked(findCourseChat).mockResolvedValue(id);
+    chatWith(savedTurn);
+    const { result } = openBoundPage();
+    expect(result.current.looking).toBe(true);
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+    await settle();
+    expect(findCourseChat).toHaveBeenCalledWith(courseContext);
+    expect(getChat).toHaveBeenCalledWith(id);
+    expect(createChat).not.toHaveBeenCalled();
+    expect(createMessage).not.toHaveBeenCalled();
+});
+it("a bound page without a chat creates one for the page, after the lookup", async () => {
+    storeSentMessage();
+    let found!: (value: string | null) => void;
+    vi.mocked(findCourseChat).mockReturnValue(
+        new Promise((resolve) => (found = resolve))
+    );
+    const { result } = openBoundPage();
+    await settle();
+    expect(createChat).not.toHaveBeenCalled();
+    await act(async () => found(null));
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+    expect(createChat).toHaveBeenCalledTimes(1);
+    expect(createChat).toHaveBeenCalledWith(courseContext);
+    expect(createMessage).toHaveBeenCalledWith(id, "kickoff:開始");
+    expect(readCourseChat(scope)).toBeNull();
+});
+it.each([
+    [403, "只有學生身分"],
+    [404, "請確認實驗是否正在進行"],
+])("a lookup refused with %i blocks the chat", async (status, text) => {
+    vi.mocked(findCourseChat).mockRejectedValue(new ApiError("x", status));
+    const { result } = openBoundPage();
+    await waitFor(() => expect(result.current.errorMessage).toContain(text));
+    expect(result.current.unavailable).toBe(true);
+    await act(() => result.current.handleSend("question"));
+    expect(createChat).not.toHaveBeenCalled();
+    expect(findCourseChat).toHaveBeenCalledTimes(1);
+
+    vi.mocked(findCourseChat).mockResolvedValue(id);
+    chatWith(savedTurn);
+    await act(() => result.current.handleRecover());
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+    expect(result.current.errorMessage).toBeNull();
+});
+it("restarting a bound chat opens a new conversation in the same chat", async () => {
+    vi.mocked(findCourseChat).mockResolvedValue(id);
+    chatWith(savedTurn);
+    const { result } = openBoundPage();
+    await waitFor(() => expect(result.current.restartDisabled).toBe(false));
+    const opening = { ...savedTurn[0], id: "u1", content: "kickoff:開始" };
+    vi.mocked(createMessage).mockImplementation(async () => {
+        chatWith([
+            ...savedTurn,
+            opening,
+            {
+                ...savedTurn[1],
+                id: "r1",
+                content: "",
+                previousID: "u1",
+                status: "streaming",
+            },
+        ]);
+        return { message: opening, replyMessageID: "r1" };
+    });
+    await act(async () => result.current.handleRefresh());
+    await waitFor(() => expect(createMessage).toHaveBeenCalledTimes(1));
+    // No parent: the AI must not see the earlier conversation.
+    expect(vi.mocked(createMessage).mock.calls[0]).toEqual([
+        id,
+        "kickoff:開始",
+        undefined,
+    ]);
+    await waitFor(() =>
+        expect(result.current.messages.map(({ id }) => id)).toEqual([
+            "u1",
+            "r1",
+        ])
+    );
+    expect(createChat).not.toHaveBeenCalled();
+    // The reply is still streaming.
+    expect(result.current.restartDisabled).toBe(true);
+});
+it("an ended experiment locks the chat and keeps the typed text", async () => {
+    vi.mocked(findCourseChat).mockResolvedValue(id);
+    chatWith(savedTurn);
+    vi.mocked(createMessage).mockRejectedValue(
+        problem("COURSE_CHAT_READ_ONLY", 409)
+    );
+    const { result } = openBoundPage();
+    await waitFor(() => expect(result.current.messages).toHaveLength(2));
+    await act(() => result.current.handleSend("question"));
+    expect(result.current.unavailable).toBe(true);
+    expect(result.current.draft).toBe("question");
+    expect(result.current.messages).toHaveLength(2);
+});
+it("an unavailable chat service is a plain failure, not an unknown one", async () => {
+    vi.mocked(findCourseChat).mockResolvedValue(null);
+    vi.mocked(createMessage).mockRejectedValue(
+        problem("CHAT_SERVICE_UNAVAILABLE", 503)
+    );
+    const { result } = openBoundPage();
+    await waitFor(() => expect(result.current.kickoffFailed).toBe(true));
+    expect(result.current.startupUncertain).toBe(false);
+    await waitFor(() => expect(result.current.canKickoff).toBe(true));
 });

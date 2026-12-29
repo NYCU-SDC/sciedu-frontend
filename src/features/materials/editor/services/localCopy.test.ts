@@ -84,6 +84,35 @@ describe("createLocalCopy", () => {
         expect(saves[1]).toEqual(saves[0]);
     });
 
+    const withPreset = () =>
+        createEditorStore(
+            exampleDocument("general", {
+                preset: {
+                    selection: "SELECTED",
+                    presetId: "teacher",
+                    availability: "AVAILABLE",
+                },
+            })
+        ).getState();
+    it("keeps the preset the course already had", async () => {
+        await createLocalCopy(withPreset())(input);
+        expect(
+            vi.mocked(saveEditorDocument).mock.calls[0][1].document.presetId
+        ).toBe("teacher");
+    });
+    it("copies without a preset that no longer exists, and says so", async () => {
+        vi.mocked(saveEditorDocument).mockRejectedValueOnce(
+            new ApiError("x", 422, {
+                type: "urn:sciedu:problem:PRESET_NOT_AVAILABLE",
+            })
+        );
+        const { warnings } = await createLocalCopy(withPreset())(input);
+        expect(
+            vi.mocked(saveEditorDocument).mock.lastCall![1].document
+        ).not.toHaveProperty("presetId");
+        expect(warnings.map(({ code }) => code)).toContain("PRESET_NOT_COPIED");
+    });
+
     it("uses a new key after the code was changed", async () => {
         const copy = createLocalCopy(
             createEditorStore(exampleDocument()).getState()

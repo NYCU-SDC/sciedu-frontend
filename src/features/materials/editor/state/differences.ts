@@ -1,5 +1,5 @@
 import { toDocumentInput } from "../../document";
-import type { EditorDocument, PageInput } from "../../types";
+import type { EditorDocument, PageInput, PresetId } from "../../types";
 import { withServerIds } from "../services/localDraft";
 import type { EditorState } from "./editorState";
 import {
@@ -123,12 +123,16 @@ function compareParts(
     });
 }
 
-function courseParts({ document }: Source): Map<string, Part> {
+function courseParts(
+    { document }: Source,
+    presetId: PresetId | null
+): Map<string, Part> {
     const part = (show: string) => ({ show, compare: show });
     return new Map([
         ["教材代碼", part(document.code)],
         ["教材名稱", part(document.title)],
         ["教材說明", part(document.description ?? "")],
+        ["AI 設定", part(presetId ?? "")],
     ]);
 }
 
@@ -173,7 +177,16 @@ export function compareDocuments(
     const theirOrder = shared(theirPages, myPages);
 
     return {
-        course: compareParts(courseParts(mine), courseParts(theirs)),
+        course: compareParts(
+            // Without a choice of its own, a save keeps the server's preset.
+            courseParts(
+                mine,
+                state.document.presetId !== undefined
+                    ? state.document.presetId
+                    : latest.preset.presetId
+            ),
+            courseParts(theirs, latest.preset.presetId)
+        ),
         pages: [
             ...myPages.flatMap((page): PageDifference[] => {
                 const at = { pageId: page.id, title: page.title };

@@ -62,6 +62,7 @@ export type ValidationCode =
     | "PUBLISH_NO_PAGES"
     | "PUBLISH_EMPTY_PAGE"
     | "PUBLISH_PRESET_REQUIRED"
+    | "PUBLISH_IMAGE_DESCRIPTION_REQUIRED"
     | "TEXT_EMPTY"
     | "QUESTION_STEM_EMPTY";
 
@@ -431,6 +432,19 @@ function checkPage(
                             LIMITS.caption,
                             "圖說"
                         );
+                        // TODO(sciedu-api#30): check `llmDescription` instead.
+                        // Converted courses describe figures in the context.
+                        if (
+                            presentation.chatEnabled &&
+                            presentation.contextTextIds.length === 0 &&
+                            child.alt.trim() === ""
+                        )
+                            report(
+                                `${childPath}/alt`,
+                                "PUBLISH_IMAGE_DESCRIPTION_REQUIRED",
+                                "這頁開啟了聊天，圖片需要填寫「這張圖在呈現什麼？」",
+                                "publish"
+                            );
                     }
                     if (child.kind === "simulation") {
                         simulations += 1;
@@ -772,7 +786,7 @@ export function validateDocument(
         report(
             `/pages/${firstChatPage}/presentation/chatEnabled`,
             "PUBLISH_PRESET_REQUIRED",
-            "有頁面開啟聊天，發布前請先選擇聊天助手設定（preset）",
+            "有頁面開啟聊天，發布前請先選擇 AI 設定（preset）",
             "publish"
         );
 

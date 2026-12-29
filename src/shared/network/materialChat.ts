@@ -24,7 +24,8 @@ const MARKER = "[SCIEDU_MATERIAL_CONTEXT_V1]";
 const END = "[/SCIEDU_MATERIAL_CONTEXT_V1]";
 export type MaterialContext = {
     version: 1;
-    preset:
+    /** Legacy courses only. The backend picks the preset of a v2 course. */
+    preset?:
         | typeof ARGUMENTATION_PRESET
         | typeof CCM_PRESET
         | typeof LEGACY_CCM_PRESET;
@@ -99,10 +100,11 @@ export function decodeMaterialMessage(
         if (
             context?.version !== 1 ||
             (context.kickoff !== undefined && context.kickoff !== true) ||
-            !materialPreset(s?.course?.code) ||
-            (context.preset !== materialPreset(s?.course?.code) &&
+            typeof s?.course?.code !== "string" ||
+            (context.preset !== undefined &&
+                context.preset !== materialPreset(s.course.code) &&
                 !(
-                    s?.course?.code === CCM_CODE &&
+                    s.course.code === CCM_CODE &&
                     context.preset === LEGACY_CCM_PRESET
                 )) ||
             typeof s.course.id !== "string" ||

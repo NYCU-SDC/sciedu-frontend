@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import { ApiError } from "../../../../shared/utils/api";
@@ -10,29 +10,81 @@ import {
 } from "../../../../shared/auth/courseChatStorage";
 import useChat from "../../../chat/services/useChat";
 import { startChat } from "../../../chat/services/startChat";
-import { CHAT_HISTORY_QUERY_KEY } from "../../../../shared/network/chat";
+import {
+    CHAT_HISTORY_QUERY_KEY,
+    findCourseChat,
+} from "../../../../shared/network/chat";
+import {
+    isChatReadOnly,
+    isUnknownSendResult,
+} from "../../../../shared/network/chatErrors";
+import { problemMessage } from "../../../../shared/utils/problemMessage";
 import { KICKOFF_TEXT } from "../../../../shared/network/materialChat";
 
 type SendOptions = {
     /** The page sends this opening message; the student did not type it. */
     kickoff?: boolean;
+    /** Begin a new conversation in the same chat instead of continuing. */
+    fromStart?: boolean;
 };
 export type PrepareCourseMessage = (
     text: string,
-    options?: SendOptions
+    options?: Pick<SendOptions, "kickoff">
 ) => Promise<string>;
+
+function lookupErrorMessage(error: Error): string {
+    const status = error instanceof ApiError ? error.status : undefined;
+    if (status === 403) return "只有學生身分的帳號可以使用教材聊天。";
+    if (status === 404)
+        return "目前無法使用這一頁的聊天，請確認實驗是否正在進行。";
+    return error instanceof ApiError
+        ? error.message
+        : "無法連線到伺服器，請重新載入。";
+}
 
 export function useCourseChatController(
     scope?: CourseChatScope,
     title = "教材討論",
     active = true,
     prepareMessage?: PrepareCourseMessage,
-    autoStart = false
+    autoStart = false,
+    /**
+     * v2 courses: the backend keeps one chat per student, experiment and page,
+     * so it is looked up there and never stored in this browser.
+     */
+    bound = false
 ) {
     const queryClient = useQueryClient();
-    const [chatID, setChatID] = useState<string | null>(() =>
-        readCourseChat(scope)
+    const [localChatID, setLocalChatID] = useState<string | null>(() =>
+        bound ? null : readCourseChat(scope)
     );
+    const courseContext =
+        bound && scope?.account
+            ? {
+                  experimentId: scope.experimentId,
+                  courseId: scope.courseId,
+                  pageId: scope.pageId,
+              }
+            : undefined;
+    const lookupKey = ["course-chat", scope?.account, courseContext];
+    const lookup = useQuery({
+        queryKey: lookupKey,
+        queryFn: () => findCourseChat(courseContext!),
+        enabled: active && courseContext !== undefined,
+        // Asked once per visit; another device may have started the chat since.
+        staleTime: Infinity,
+        gcTime: 0,
+        retry: (count, error) =>
+            count < 1 && !(error instanceof ApiError && error.status < 500),
+    });
+    const chatID = bound ? (lookup.data ?? null) : localChatID;
+    const setChatID = (id: string | null) => {
+        if (bound) queryClient.setQueryData(lookupKey, id);
+        else setLocalChatID(id);
+    };
+    const rememberChat = (id: string | null) => {
+        if (!bound) saveCourseChat(scope, id);
+    };
     const chat = useChat(active ? (chatID ?? "") : "", scope?.account);
     const [draft, setDraft] = useState("");
     const [creating, setCreating] = useState(false);
@@ -49,6 +101,7 @@ export function useCourseChatController(
     const [kickingOff, setKickingOff] = useState(false);
     const [kickoffFailed, setKickoffFailed] = useState(false);
     const [restarts, setRestarts] = useState(0);
+    const [readOnly, setReadOnly] = useState(false);
 
     useEffect(
         () => () => {
@@ -57,38 +110,51 @@ export function useCourseChatController(
         []
     );
 
-    useEffect(() => {
-        if (chat.error instanceof ApiError && chat.error.status === 404) {
-            let storageError: string | undefined;
-            try {
-                saveCourseChat(scope, null);
-            } catch (error) {
-                storageError = (error as Error).message;
-            }
-            let current = true;
-            queueMicrotask(() => {
-                if (!current) return;
-                setChatID(null);
-                setErrorMessage(
-                    storageError ?? "原對話已不存在，請重新開始對話。"
-                );
-            });
-            return () => {
-                current = false;
-            };
+    const forgetMissingChat = useEffectEvent(() => {
+        let storageError: string | undefined;
+        try {
+            rememberChat(null);
+        } catch (error) {
+            storageError = (error as Error).message;
         }
-    }, [chat.error, scope]);
+        setChatID(null);
+        setErrorMessage(storageError ?? "原對話已不存在，請重新開始對話。");
+    });
+    useEffect(() => {
+        if (!(chat.error instanceof ApiError && chat.error.status === 404))
+            return;
+        let current = true;
+        queueMicrotask(() => {
+            if (current) forgetMissingChat();
+        });
+        return () => {
+            current = false;
+        };
+    }, [chat.error]);
     const messages = chat.messages;
     const baseMessages = messages;
+    const looking = lookup.isLoading;
+    /** Until the lookup succeeds, a new chat could hide an existing one. */
+    const unavailable = readOnly || (bound && !lookup.isSuccess);
     const busy =
-        creating || chat.status === "streaming" || chat.status === "loading";
+        creating ||
+        looking ||
+        chat.status === "streaming" ||
+        chat.status === "loading";
 
     const send = async (
         text: string,
-        { kickoff = false }: SendOptions = {}
+        { kickoff = false, fromStart = false }: SendOptions = {}
     ) => {
         const trimmed = text.trim();
-        if (!trimmed || busy || sendingRef.current || startupUncertain) return;
+        if (
+            !trimmed ||
+            busy ||
+            unavailable ||
+            sendingRef.current ||
+            startupUncertain
+        )
+            return;
         const current = Symbol("send");
         sendingRef.current = current;
         const generation = chatGenerationRef.current;
@@ -143,6 +209,7 @@ export function useCourseChatController(
                     content,
                     {
                         account: scope?.account,
+                        courseContext,
                         onCreated: (id) => {
                             if (isStale()) {
                                 // Nobody will see this opening. Stop before it
@@ -152,7 +219,7 @@ export function useCourseChatController(
                             }
                             createdIdRef.current = id;
                             setChatID(id);
-                            saveCourseChat(scope, id);
+                            rememberChat(id);
                         },
                     }
                 );
@@ -168,8 +235,8 @@ export function useCourseChatController(
                 const message =
                     error instanceof Error ? error.message : String(error);
                 const unknown =
-                    createdIdRef.current &&
-                    (!(error instanceof ApiError) || error.status >= 500);
+                    createdIdRef.current && isUnknownSendResult(error);
+                if (isChatReadOnly(error)) setReadOnly(true);
                 setStartupUncertain(Boolean(unknown));
                 setErrorMessage(
                     unknown
@@ -187,12 +254,16 @@ export function useCourseChatController(
         }
 
         try {
-            await chat.sendMessage({ content });
+            await chat.sendMessage(
+                // An explicit empty parent starts a new branch at the root.
+                fromStart ? { content, previousID: undefined } : { content }
+            );
         } catch (error) {
             if (isStale()) return;
             const message =
                 error instanceof Error ? error.message : String(error);
             setErrorMessage(message);
+            if (isChatReadOnly(error)) setReadOnly(true);
             restoreInput();
             if (!kickoff) toast.error(`傳送失敗: ${message}`);
         } finally {
@@ -208,6 +279,7 @@ export function useCourseChatController(
         autoStart &&
         active &&
         Boolean(scope?.account) &&
+        !unavailable &&
         !chatID &&
         !creating &&
         !startupUncertain &&
@@ -230,6 +302,7 @@ export function useCourseChatController(
         messages.length === 0 &&
         !busy &&
         !startupUncertain &&
+        !unavailable &&
         !chat.error &&
         !chat.recoveryMessage &&
         (kickoffFailed || chatID !== null);
@@ -254,6 +327,7 @@ export function useCourseChatController(
             const message =
                 error instanceof Error ? error.message : String(error);
             setErrorMessage(message);
+            if (isChatReadOnly(error)) setReadOnly(true);
             toast.error(`傳送失敗: ${message}`);
         }
     };
@@ -271,20 +345,38 @@ export function useCourseChatController(
             const message =
                 error instanceof Error ? error.message : String(error);
             setErrorMessage(message);
+            if (isChatReadOnly(error)) setReadOnly(true);
             toast.error(`重新產生失敗: ${message}`);
         }
     };
 
+    /** A bound chat restarts with an opening, which needs a quiet chat. */
+    const restartDisabled =
+        bound &&
+        (busy ||
+            unavailable ||
+            !autoStart ||
+            startupUncertain ||
+            chat.uncertain);
     const handleRefresh = () => {
+        if (restartDisabled) return;
+        if (bound && chatID) {
+            // The chat itself stays: earlier conversations remain as branches.
+            setEditingMessageId(null);
+            setEditingDraft("");
+            setDraft("");
+            void send(KICKOFF_TEXT, { kickoff: true, fromStart: true });
+            return;
+        }
         chatGenerationRef.current += 1;
         chat.abort();
         try {
-            saveCourseChat(scope, null);
+            rememberChat(null);
         } catch (error) {
             setErrorMessage((error as Error).message);
             return;
         }
-        setChatID(null);
+        if (!bound) setChatID(null);
         sendingRef.current = null;
         setKickingOff(false);
         setKickoffFailed(false);
@@ -299,8 +391,12 @@ export function useCourseChatController(
     };
 
     const handleRecover = async () => {
+        if (lookup.isError) {
+            await lookup.refetch();
+            return;
+        }
         try {
-            if (chatID) saveCourseChat(scope, chatID);
+            if (chatID) rememberChat(chatID);
         } catch (error) {
             setErrorMessage((error as Error).message);
             return;
@@ -318,12 +414,21 @@ export function useCourseChatController(
         messages,
         busy,
         creating,
+        looking,
+        unavailable,
+        restartDisabled,
         draft,
         setDraft,
         editingMessageId,
         editingDraft,
         setEditingDraft,
-        errorMessage: errorMessage ?? chat.error?.message ?? null,
+        errorMessage:
+            errorMessage ??
+            chat.error?.message ??
+            (lookup.error ? lookupErrorMessage(lookup.error) : null) ??
+            (readOnly
+                ? problemMessage("urn:sciedu:problem:COURSE_CHAT_READ_ONLY")
+                : null),
         kickingOff,
         kickoffFailed,
         canKickoff,

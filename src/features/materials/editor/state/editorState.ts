@@ -64,6 +64,7 @@ export type EditorState = {
     revision: Revision;
     readOnly: boolean;
     blockedReason: EditBlockedReason | null;
+    /** As loaded. A choice made here is in `document.presetId`. */
     presetId: PresetId | null;
 
     document: DocumentInput;

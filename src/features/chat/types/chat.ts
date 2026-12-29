@@ -14,6 +14,8 @@ export type Message = {
     previousID?: string;
     status: MessageStatus;
     createdAt: string;
+    /** Why a failed reply failed, when the backend knows. */
+    errorCode?: string;
 };
 
 export type Chat = {

@@ -52,7 +52,9 @@ reconnect starts a fresh accumulator.
   message is still streaming.
 - Character/run identities come from the backend — don't infer them.
 - `VITE_CHAT_PRESET` is optional and server-owned. There is no student preset
-  picker; material courses pick presets in `shared/network/materialChat.ts`.
+  picker. Legacy material courses pick presets in
+  `shared/network/materialChat.ts`; v2 courses have one chosen in the material
+  editor and applied by the backend.
 - User messages from courses carry a material-context envelope in `content`;
   `normalizeMessage` decodes it so the UI shows only the student's text. Don't
   display or edit the envelope.

@@ -9,6 +9,7 @@ import {
     within,
 } from "@testing-library/react";
 import { MantineProvider } from "@mantine/core";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { Toaster } from "sonner";
 import {
@@ -27,6 +28,7 @@ import MaterialEditor from "./MaterialEditor";
 import { createLocalCopy } from "./services/localCopy";
 import {
     copyCourse,
+    listChatPresets,
     loadEditorDocument,
     publishCourse,
     saveEditorDocument,
@@ -36,6 +38,7 @@ import { exampleDocument } from "./testDocuments";
 
 vi.mock("./services/editorRepository", () => ({
     copyCourse: vi.fn(),
+    listChatPresets: vi.fn(),
     loadEditorDocument: vi.fn(),
     publishCourse: vi.fn(),
     createText: vi.fn(),
@@ -105,7 +108,9 @@ function open(document: EditorDocument = exampleDocument(), account?: string) {
     render(
         <MantineProvider theme={theme} env="test">
             <Toaster />
-            <RouterProvider router={router} />
+            <QueryClientProvider client={new QueryClient()}>
+                <RouterProvider router={router} />
+            </QueryClientProvider>
         </MantineProvider>
     );
 }
@@ -783,6 +788,79 @@ describe("saving and leaving", () => {
                     name: "教材已被其他人修改",
                 })
             ).toBeTruthy();
+        });
+    });
+
+    describe("chat settings", () => {
+        const presets = [
+            { id: "teacher", description: "引導的老師" },
+            { id: "peer", description: "一起討論的同學" },
+        ];
+        const picker = () => screen.findByRole("combobox", { name: /AI 設定/ });
+        const selected = (presetId: string) =>
+            exampleDocument("general", {
+                preset: {
+                    selection: "SELECTED",
+                    presetId,
+                    availability: "AVAILABLE",
+                },
+            });
+        const withChat = (course: EditorDocument) => {
+            course.pages[0].presentation.chatEnabled = true;
+            return course;
+        };
+
+        it("turns the chat on, asks for a preset and saves both", async () => {
+            vi.mocked(listChatPresets).mockResolvedValue(presets);
+            open();
+            expect(screen.queryByText(/AI 設定（/)).toBeNull();
+            expect(
+                screen.getByRole("radio", { name: "同儕聊天" })
+            ).toHaveProperty("disabled", true);
+            fireEvent.click(screen.getByRole("radio", { name: "LLM 聊天" }));
+            expect(screen.getAllByText(/請先選擇 AI 設定/)).not.toHaveLength(0);
+
+            fireEvent.click(await picker());
+            fireEvent.click(await screen.findByText("一起討論的同學"));
+            expect(screen.queryByText(/請先選擇 AI 設定/)).toBeNull();
+            await waitFor(
+                () => {
+                    const [, request] =
+                        vi.mocked(saveEditorDocument).mock.lastCall!;
+                    expect(request.document.presetId).toBe("peer");
+                    expect(
+                        request.document.pages[0].presentation.chatEnabled
+                    ).toBe(true);
+                },
+                { timeout: 3000 }
+            );
+        });
+
+        it("says when the chosen preset no longer exists", async () => {
+            vi.mocked(listChatPresets).mockResolvedValue(presets);
+            open(withChat(selected("gone")));
+            expect(await screen.findByText(/已下架/)).toBeTruthy();
+            expect(await picker()).toHaveProperty("value", "gone");
+        });
+
+        it("keeps the choice when the list cannot be loaded", async () => {
+            vi.mocked(listChatPresets).mockRejectedValue(
+                new ApiError("目前讀取不到清單", 503)
+            );
+            open(withChat(selected("teacher")));
+            expect(
+                await screen.findByText("目前讀取不到清單", undefined, {
+                    timeout: 3000,
+                })
+            ).toBeTruthy();
+            expect(screen.queryByText(/已下架/)).toBeNull();
+            expect(await picker()).toHaveProperty("value", "teacher");
+            vi.mocked(listChatPresets).mockResolvedValue(presets);
+            fireEvent.click(button("重新讀取"));
+            await waitFor(() =>
+                expect(screen.getAllByText("引導的老師")).not.toHaveLength(0)
+            );
+            expect(screen.queryByText("目前讀取不到清單")).toBeNull();
         });
     });
 

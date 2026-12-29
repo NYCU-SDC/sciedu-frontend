@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../../../shared/utils/api";
 import {
+    chatOpensByItself,
     hasMaterialChat,
     prepareMaterialMessage,
 } from "./prepareMaterialMessage";
@@ -346,4 +347,95 @@ it("knows which pages can prepare a message", () => {
             request: { ...request, presentation: undefined },
         })
     ).toBe(false);
+});
+
+const documentPage = (
+    reading: Extract<
+        CoursePageRequest["request"],
+        { type: "document" }
+    >["reading"],
+    contextTextIds: string[] = []
+): CoursePageRequest => ({
+    ...page,
+    contextTextIds,
+    request: {
+        type: "document",
+        stage: "simulation",
+        mentalSet: null,
+        notice: null,
+        preview: false,
+        chatEnabled: true,
+        layout: { reading: "stacked", questions: "column" },
+        reading,
+        answerReference: null,
+        questions: [],
+    },
+});
+const snapshotOf = async (documentRequest: CoursePageRequest) => {
+    const data = input();
+    data.definition = {
+        ...definition,
+        code: "MY-OWN-COURSE",
+        pages: [documentRequest],
+    };
+    data.page = documentRequest;
+    return decodeMaterialMessage(await prepareMaterialMessage("help", data))!
+        .context;
+};
+it("sends the content of any v2 course and leaves the preset to the backend", async () => {
+    const context = await snapshotOf(
+        documentPage([
+            { kind: "text", id: "t", textId: "body" },
+            {
+                kind: "image",
+                id: "i",
+                mediaId: "m",
+                alt: "一盞燈照向玩偶",
+                caption: "圖一",
+            },
+            {
+                kind: "image",
+                id: "i2",
+                mediaId: "m2",
+                alt: "",
+                caption: "",
+            },
+            { kind: "simulation", id: "s", simulationId: "dark-room-v1" },
+        ])
+    );
+    expect(context).not.toHaveProperty("preset");
+    expect(context.snapshot.course.code).toBe("MY-OWN-COURSE");
+    expect(context.snapshot.page).toMatchObject({
+        body: "body",
+        descriptions: [
+            "圖片：一盞燈照向玩偶\n圖片下方的文字：圖一",
+            expect.stringContaining("黑暗箱中的玩偶"),
+        ],
+    });
+    expect(context.snapshot).toHaveProperty("simulation");
+    expect(context.snapshot).not.toHaveProperty("simulations");
+});
+it("sends CCM simulation settings outside the CCM course too", async () => {
+    const { snapshot } = await snapshotOf(
+        documentPage([
+            { kind: "simulation", id: "s", simulationId: "ccm-heart-v1" },
+        ])
+    );
+    expect(snapshot).toHaveProperty("simulations");
+    expect(snapshot).not.toHaveProperty("simulation");
+});
+it("does not describe a simulation twice for converted courses", async () => {
+    const { snapshot } = await snapshotOf(
+        documentPage(
+            [{ kind: "simulation", id: "s", simulationId: "dark-room-v1" }],
+            ["figure"]
+        )
+    );
+    expect(snapshot.page.descriptions).toHaveLength(1);
+});
+it("opens the chat by itself on v2 pages and preset-bound legacy courses", () => {
+    const other = { code: "MY-OWN-COURSE" };
+    expect(chatOpensByItself(other, documentPage([]))).toBe(true);
+    expect(chatOpensByItself(other, page)).toBe(false);
+    expect(chatOpensByItself(definition, page)).toBe(true);
 });

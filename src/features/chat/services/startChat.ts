@@ -1,6 +1,10 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { GetChatResponse } from "../types/chat";
-import { createChat, createMessage } from "../../../shared/network/chat";
+import {
+    createChat,
+    createMessage,
+    type CourseChatContext,
+} from "../../../shared/network/chat";
 import { chatQueryKey } from "./useChatMessages";
 
 export type StartChatResult = {
@@ -16,9 +20,14 @@ export type StartChatResult = {
 export async function startChat(
     queryClient: QueryClient,
     content: string,
-    options: { account?: string; onCreated?: (id: string) => void } = {}
+    options: {
+        account?: string;
+        /** Creates the chat of this course page instead of a general one. */
+        courseContext?: CourseChatContext;
+        onCreated?: (id: string) => void;
+    } = {}
 ): Promise<StartChatResult> {
-    const { chatID } = await createChat();
+    const { chatID } = await createChat(options.courseContext);
     options.onCreated?.(chatID);
     const { message, replyMessageID } = await createMessage(chatID, content);
 

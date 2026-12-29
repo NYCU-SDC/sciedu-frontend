@@ -1,7 +1,13 @@
 import type { MaterialContext } from "./materialChat";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../utils/api";
-import { createChat, createMessage, getChat, CHAT_MOCK_ENABLED } from "./chat";
+import {
+    createChat,
+    createMessage,
+    findCourseChat,
+    getChat,
+    CHAT_MOCK_ENABLED,
+} from "./chat";
 vi.mock("../utils/api", () => ({ api: vi.fn() }));
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.unstubAllEnvs());
@@ -128,4 +134,50 @@ it.each([
 it("rejects a create-chat response without an ID", async () => {
     vi.mocked(api).mockResolvedValue({});
     await expect(createChat()).rejects.toThrow("聊天室 ID");
+});
+
+it("looks up and creates the chat of a course page", async () => {
+    const courseContext = {
+        experimentId: "e",
+        courseId: "c",
+        pageId: "p",
+    };
+    vi.mocked(api).mockResolvedValueOnce({ chatId: null });
+    expect(await findCourseChat(courseContext)).toBeNull();
+    expect(api).toHaveBeenLastCalledWith(
+        "/api/chat/course?experimentId=e&courseId=c&pageId=p"
+    );
+    vi.mocked(api).mockResolvedValueOnce({ chatId: "chat" });
+    expect((await createChat(courseContext)).chatID).toBe("chat");
+    expect(
+        JSON.parse(vi.mocked(api).mock.lastCall![1]?.body as string)
+    ).toEqual({ courseContext });
+});
+it("never sends the default preset with a course that has its own", async () => {
+    vi.stubEnv("VITE_CHAT_PRESET", "teacher-and-peer");
+    const { encodeMaterialMessage } = await import("./materialChat");
+    const wire = encodeMaterialMessage("help", {
+        version: 1,
+        snapshot: {
+            capturedAt: "now",
+            course: { id: "c", code: "MY-OWN-COURSE", title: "教材" },
+            experimentId: "e",
+            page: {
+                id: "p",
+                title: "頁面",
+                stage: "general",
+                body: "正文",
+                descriptions: [],
+                mentalSet: null,
+                notice: null,
+            },
+            questions: [],
+            pageQuestionIds: [],
+        },
+    } as unknown as MaterialContext);
+    vi.mocked(api).mockResolvedValue({ message, replyMessageID: "reply" });
+    await createMessage("chat", wire);
+    expect(
+        JSON.parse(vi.mocked(api).mock.calls[0][1]?.body as string)
+    ).not.toHaveProperty("preset");
 });

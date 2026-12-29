@@ -20,14 +20,13 @@ import {
 } from "./CoursePreviewContext";
 import { usePreviewChat } from "./usePreviewChat";
 import {
-    hasMaterialChat,
+    chatOpensByItself,
     prepareMaterialMessage,
 } from "../chat/prepareMaterialMessage";
 import {
     backendEnvironment,
     isCCMCode,
     CCM_PRESET,
-    materialPreset,
 } from "../../../shared/network/materialChat";
 import { DEFAULT_SIMULATION_STATE, type SimulationState } from "./presentation";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -144,7 +143,8 @@ function PageWithChat({
         chatTitle,
         props.isActive,
         props.prepareMessage,
-        props.autoStartChat
+        props.autoStartChat,
+        props.data.request.type === "document"
     );
     return <PageContent {...props} chat={chat} />;
 }
@@ -568,8 +568,7 @@ export default function CoursePlayer({
                                 chatTitle={`${definition.title} · ${page.secondaryTitle}`}
                                 autoStartChat={
                                     !reviewMode &&
-                                    Boolean(materialPreset(definition.code)) &&
-                                    hasMaterialChat(page)
+                                    chatOpensByItself(definition, page)
                                 }
                                 prepareMessage={(text, options) =>
                                     prepareMaterialMessage(text, {

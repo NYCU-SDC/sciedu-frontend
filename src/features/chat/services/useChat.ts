@@ -10,6 +10,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { chatQueryKey } from "./useChatMessages";
 import type { GetChatResponse } from "../types/chat";
 import { ApiError } from "../../../shared/utils/api";
+import {
+    isUnknownSendResult,
+    replyErrorMessage,
+} from "../../../shared/network/chatErrors";
 import { createMessage, getChat } from "../../../shared/network/chat";
 import { useBranchSelection } from "./useBranchSelection";
 import { useChatMessages } from "./useChatMessages";
@@ -43,6 +47,8 @@ export type UseChatResult = {
     // Stream lifecycle.
     streamingMessageId: string | null;
     recoveryMessage: string | null;
+    /** The last send may or may not have arrived. Blocks sending until reloaded. */
+    uncertain: boolean;
     reloadResult: () => Promise<boolean>;
     abort: () => void;
 };
@@ -134,15 +140,16 @@ export function useChat(chatID: string, account?: string): UseChatResult {
             }),
         [visible, currentStream]
     );
-    const failedHistoryID =
-        visible.at(-1)?.status === "failed" ? visible.at(-1)!.id : null;
+    const failedReply =
+        visible.at(-1)?.status === "failed" ? visible.at(-1)! : null;
     const recoveryMessage = uncertain
         ? "無法確認訊息是否已送出，請先重新載入結果。"
         : currentStream?.paused
           ? "已停止接收，後端可能仍在產生回覆。"
           : (currentStream?.snapshot.error ??
-            (failedHistoryID
-                ? "上次回覆未完成，請重新載入結果或重新生成。"
+            (failedReply
+                ? (replyErrorMessage(failedReply.errorCode) ??
+                  "上次回覆未完成，請重新載入結果或重新生成。")
                 : null));
     const reloadResult = useCallback(async () => {
         if (!chatID) return false;
@@ -216,8 +223,7 @@ export function useChat(chatID: string, account?: string): UseChatResult {
                 setSentReply({ chatID, id: replyMessageID });
                 await query.refetch();
             } catch (error) {
-                if (!(error instanceof ApiError) || error.status >= 500)
-                    setUncertain(true);
+                if (isUnknownSendResult(error)) setUncertain(true);
                 setSendError(
                     error instanceof Error ? error : new Error("傳送失敗")
                 );
@@ -306,6 +312,7 @@ export function useChat(chatID: string, account?: string): UseChatResult {
         getBranchState,
         streamingMessageId,
         recoveryMessage,
+        uncertain,
         reloadResult,
         abort,
     };

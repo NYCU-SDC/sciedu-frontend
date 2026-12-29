@@ -55,15 +55,42 @@ export type CreateChatResponse = {
 /** Backends before sciedu-api#29 return `chatID`; newer ones return `chatId`. */
 type CreateChatWireResponse = { chatId?: string; chatID?: string };
 
-/** POST /api/chat — create a new chat session. */
-export async function createChat(): Promise<CreateChatResponse> {
+/** One course page in one experiment. The backend keeps one chat per student. */
+export type CourseChatContext = {
+    experimentId: string;
+    courseId: string;
+    pageId: string;
+};
+
+/**
+ * POST /api/chat — create a new chat session. With a course context, returns
+ * the student's existing chat for that page if there is one.
+ */
+export async function createChat(
+    courseContext?: CourseChatContext
+): Promise<CreateChatResponse> {
     if (CHAT_MOCK_ENABLED) return (await mock()).createMockChat();
     const response = await api<CreateChatWireResponse>("/api/chat", {
         method: "POST",
+        ...(courseContext && { body: JSON.stringify({ courseContext }) }),
     });
     const chatID = response.chatId ?? response.chatID;
     if (!chatID) throw new Error("建立聊天室失敗：伺服器未回傳聊天室 ID。");
     return { chatID };
+}
+
+/** GET /api/chat/course — the student's chat for a course page, or null. */
+export async function findCourseChat({
+    experimentId,
+    courseId,
+    pageId,
+}: CourseChatContext): Promise<string | null> {
+    if (CHAT_MOCK_ENABLED) return null;
+    const params = new URLSearchParams({ experimentId, courseId, pageId });
+    const { chatId } = await api<{ chatId: string | null }>(
+        `/api/chat/course?${params}`
+    );
+    return chatId;
 }
 
 export type CreateMessageResponse = {
@@ -80,12 +107,14 @@ export async function createMessage(
 ): Promise<CreateMessageResponse> {
     if (CHAT_MOCK_ENABLED)
         return (await mock()).createMockMessage(chatID, content, previousID);
+    const context = decodeMaterialMessage(content)?.context;
     const response = await api<CreateMessageResponse>(`/api/chat/${chatID}`, {
         method: "POST",
         body: JSON.stringify({
             content,
             previousID,
-            preset: decodeMaterialMessage(content)?.context.preset ?? preset,
+            // A context without a preset belongs to a course that has its own.
+            preset: context ? context.preset : preset,
         }),
     });
     return { ...response, message: normalizeMessage(response.message) };

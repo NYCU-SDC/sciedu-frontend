@@ -90,3 +90,17 @@ describe("agentic stream", () => {
         expect(parseEvent({ type: "done" })).toEqual({ type: "done" });
     });
 });
+
+it("names a known failure and keeps the general text for others", () => {
+    const failed = (code: string) =>
+        reduceEvent(initialSnapshot(), {
+            type: "error",
+            code,
+            error: "internal detail",
+        }).error;
+    const general = failed("stream_error");
+    expect(general).toContain("回覆中斷");
+    const known = failed("COURSE_CHAT_PRESET_UNAVAILABLE");
+    expect(known).not.toBe(general);
+    expect(known).not.toContain("internal detail");
+});

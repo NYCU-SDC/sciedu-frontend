@@ -1,5 +1,6 @@
 import type { Character, MessagePart } from "../types/chat";
 import type { ChatEvent } from "../types/sse";
+import { replyErrorMessage } from "../../../shared/network/chatErrors";
 export type AgentSnapshot = {
     content: string;
     parts?: MessagePart[];
@@ -78,7 +79,9 @@ export function reduceEvent(
                 ...state,
                 activeAgents: [],
                 phase: "failed",
-                error: "回覆中斷，請重新載入結果或重新生成。",
+                error:
+                    replyErrorMessage(event.code) ??
+                    "回覆中斷，請重新載入結果或重新生成。",
             };
     }
 }

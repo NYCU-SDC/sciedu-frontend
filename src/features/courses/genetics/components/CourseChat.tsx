@@ -20,6 +20,9 @@ export default function CourseChat({ controller, hint }: Props) {
         messages,
         busy,
         creating,
+        looking,
+        unavailable,
+        restartDisabled,
         draft,
         setDraft,
         editingMessageId,
@@ -49,6 +52,7 @@ export default function CourseChat({ controller, hint }: Props) {
                     type="button"
                     className={styles.refresh}
                     onClick={handleRefresh}
+                    disabled={restartDisabled}
                     title="重新開始"
                     aria-label="重新開始"
                 >
@@ -59,7 +63,10 @@ export default function CourseChat({ controller, hint }: Props) {
             {messages.length === 0 ? (
                 <div className={styles.welcome}>
                     <h1 className={styles.heading}>您好，歡迎回來</h1>
-                    {(kickingOff || creating || chat.status === "loading") && (
+                    {(kickingOff ||
+                        creating ||
+                        looking ||
+                        chat.status === "loading") && (
                         <p className={styles.status} role="status">
                             {kickingOff
                                 ? "AI 正在準備問題…"
@@ -126,6 +133,8 @@ export default function CourseChat({ controller, hint }: Props) {
                             [401, 404].includes(chat.error.status)) ||
                         startupUncertain ||
                         creating ||
+                        looking ||
+                        unavailable ||
                         chat.status === "loading" ||
                         Boolean(chat.recoveryMessage)
                     }

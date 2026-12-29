@@ -17,7 +17,12 @@ import type {
     SimulationState,
     CCMSimulationStates,
 } from "../player/presentation";
-import { documentSimulationId, documentTextIds } from "../player/documentPage";
+import {
+    documentSimulationId,
+    documentTextIds,
+    type DocumentPage,
+} from "../player/documentPage";
+import { SIMULATION_NOTES } from "./simulationNotes";
 
 /** The fields the snapshot needs, read the same way for legacy and v2 pages. */
 type MaterialPageInfo = {
@@ -27,7 +32,25 @@ type MaterialPageInfo = {
     simulationId?: string;
     bodyTextIds: string[];
     questionIds: string[];
+    /** Figure and simulation descriptions kept in the page itself (v2). */
+    figures: string[];
 };
+
+/** The LLM cannot see images; these are the author's words for them. */
+function describeFigures(page: DocumentPage, hasContext: boolean): string[] {
+    return (page.reading ?? []).flatMap((item) => {
+        // Converted courses already describe their simulations in the context.
+        if (item.kind === "simulation")
+            return hasContext ? [] : [SIMULATION_NOTES[item.simulationId]];
+        if (item.kind !== "image") return [];
+        const alt = item.alt.trim();
+        const caption = item.caption.trim();
+        if (!alt && !caption) return [];
+        return [
+            `圖片：${alt || "（沒有說明）"}${caption ? `\n圖片下方的文字：${caption}` : ""}`,
+        ];
+    });
+}
 
 function materialPageInfo(page: CoursePageRequest): MaterialPageInfo | null {
     const { request } = page;
@@ -40,6 +63,10 @@ function materialPageInfo(page: CoursePageRequest): MaterialPageInfo | null {
             simulationId: documentSimulationId(request),
             bodyTextIds: documentTextIds(request),
             questionIds: request.questions.map((q) => q.questionId),
+            figures: describeFigures(
+                request,
+                Boolean(page.contextTextIds?.length)
+            ),
         };
     if (request.type === "material" && request.presentation)
         return {
@@ -49,6 +76,7 @@ function materialPageInfo(page: CoursePageRequest): MaterialPageInfo | null {
             simulationId: request.presentation.simulationId,
             bodyTextIds: [request.content.descriptionId],
             questionIds: request.questionSections.map((s) => s.questionId),
+            figures: [],
         };
     if (request.type === "material")
         return {
@@ -56,6 +84,7 @@ function materialPageInfo(page: CoursePageRequest): MaterialPageInfo | null {
             stage: "",
             bodyTextIds: [request.content.descriptionId],
             questionIds: request.questionSections.map((s) => s.questionId),
+            figures: [],
         };
     return null;
 }
@@ -63,6 +92,21 @@ function materialPageInfo(page: CoursePageRequest): MaterialPageInfo | null {
 /** Whether a message can be prepared for this page. */
 export function hasMaterialChat(page: CoursePageRequest): boolean {
     return materialPageInfo(page)?.chatEnabled ?? false;
+}
+
+/**
+ * Whether the AI speaks first here. Legacy courses need a preset bound to
+ * their code; a v2 course cannot be published with chat but without a preset.
+ */
+export function chatOpensByItself(
+    definition: Pick<CourseDefinition, "code">,
+    page: CoursePageRequest
+): boolean {
+    return (
+        hasMaterialChat(page) &&
+        (page.request.type === "document" ||
+            materialPreset(definition.code) !== undefined)
+    );
 }
 
 /**
@@ -91,8 +135,12 @@ export async function prepareMaterialMessage(
     text: string,
     input: Input
 ): Promise<string> {
-    const preset = materialPreset(input.definition.code);
-    if (!preset) return text;
+    // The backend resolves the preset of a v2 course and ignores the client's.
+    const isDocument = input.page.request.type === "document";
+    const preset = isDocument
+        ? undefined
+        : materialPreset(input.definition.code);
+    if (!isDocument && !preset) return text;
     // Capture synchronous learner state before awaiting content, so one send is one snapshot.
     const {
         definition,
@@ -212,9 +260,10 @@ export async function prepareMaterialMessage(
                           mentalSet: pageInfo.mentalSet,
                           simulationId: pageInfo.simulationId,
                           body: await readBody(pageInfo.bodyTextIds),
-                          descriptions: await Promise.all(
-                              pageTextIds.map(readText)
-                          ),
+                          descriptions: [
+                              ...(await Promise.all(pageTextIds.map(readText))),
+                              ...pageInfo.figures,
+                          ],
                       };
                   })
               )
@@ -222,7 +271,7 @@ export async function prepareMaterialMessage(
     ]);
     const context: MaterialContext = {
         version: 1,
-        preset,
+        ...(preset ? { preset } : {}),
         ...(kickoff ? { kickoff: true as const } : {}),
         snapshot: {
             capturedAt,
@@ -240,12 +289,13 @@ export async function prepareMaterialMessage(
                 title: page.secondaryTitle,
                 stage: info.stage,
                 body,
-                descriptions,
+                descriptions: [...descriptions, ...info.figures],
                 mentalSet: info.mentalSet,
             },
             questions,
             ...(materialPages ? { materialPages } : {}),
-            ...(isCCMCode(definition.code)
+            ...(isCCMCode(definition.code) ||
+            info.simulationId?.startsWith("ccm-")
                 ? { simulations: simulations ?? {} }
                 : info.simulationId
                   ? { simulation }

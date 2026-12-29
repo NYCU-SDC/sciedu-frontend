@@ -68,7 +68,12 @@ updating the importers and their tests.
 
 ## Course chat
 
-- Material courses bind a preset by course code via `materialPreset()` in
+- v2 pages (`request.type === "document"`) use the chat the backend binds to
+  student + experiment + page: `useCourseChatController` looks it up
+  (`findCourseChat`) and never stores its ID. The backend also picks the preset,
+  so their envelope has none. Restarting sends a new root message in the same
+  chat.
+- Legacy material courses bind a preset by course code via `materialPreset()` in
   `shared/network/materialChat.ts` (`ARGUMENTATION_CODE` →
   `ARGUMENTATION_PRESET`, `isCCMCode()` → `CCM_PRESET`). Other courses use the
   default. This binding is intentional and temporary.
@@ -79,11 +84,12 @@ updating the importers and their tests.
   states only. Never include answer keys, grades, other students' data, emails
   or cookies. Over the size limit in `prepareMaterialMessage.ts` (UTF-8 bytes) → keep the input and stop sending; don't
   truncate or switch presets.
-- On pages with a bound preset, `useCourseChatController` sends 「開始」 by itself
+- On v2 chat pages and legacy pages with a bound preset (`chatOpensByItself`),
+  `useCourseChatController` sends 「開始」 by itself
   when the page is active and has no stored chat (`kickoff: true` in the
   envelope). The UI hides that message. It never runs in review mode and never
   retries by itself.
-- Chat IDs are stored per page via `shared/auth/courseChatStorage.ts`. Retry /
+- Legacy chat IDs are stored per page via `shared/auth/courseChatStorage.ts`. Retry /
   edit reuse the original snapshot; only new messages read fresh content.
 - Full contract: `docs/material-chat.md`.
 
